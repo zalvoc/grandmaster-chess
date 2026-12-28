@@ -122,6 +122,9 @@ function OnlineGame({ code }: { code: string }) {
       }}
       userColor={myColor}
       canMove={connected && game.turn === myColor}
+      clock={online.clock}
+      addTimeColor={connected ? (myColor === 'w' ? 'b' : 'w') : undefined}
+      onAddTime={() => session.addOpponentTime()}
       onMove={(uci) => session.play(uci)}
       notice={
         !connected ? (

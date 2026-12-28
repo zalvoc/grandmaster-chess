@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { describeResult, legalMoves, resultScore } from '@/lib/chess/game'
 import type { Color, GameMode, GameResult } from '@/lib/chess/types'
+import type { ClockSnapshot } from '@/lib/time-control'
 import type { GameSnapshot } from '@/lib/game-model'
 import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
@@ -38,6 +39,9 @@ export function GameScreen({
   notice,
   actions,
   resultActions,
+  clock,
+  addTimeColor,
+  onAddTime,
 }: {
   game: GameSnapshot
   mode: GameMode
@@ -54,6 +58,9 @@ export function GameScreen({
   actions: React.ReactNode
   /** Buttons shown next to "Review game" when it is over. */
   resultActions: React.ReactNode
+  clock?: ClockSnapshot
+  addTimeColor?: Color
+  onAddTime?: (color: Color) => void
 }) {
   const { plies, result, id } = game
   const { liveEval } = useSettings()
@@ -126,6 +133,9 @@ export function GameScreen({
           players={players}
           moves={moves}
           onMove={onMove}
+          clock={clock}
+          addTimeColor={addTimeColor}
+          onAddTime={onAddTime}
         />
 
         <aside className="stage-panel glass flex min-h-0 flex-col">

@@ -108,3 +108,23 @@ export async function chooseBotMove(
     throw error
   }
 }
+
+/** Evaluates a position for responding to a draw offer. Scores are White-relative. */
+export async function evaluateBotPosition(
+  fen: string,
+  levelIndex: number,
+) {
+  const level = BOT_LEVELS[levelIndex] ?? BOT_LEVELS[2]
+  const bot = await loadBotEngine()
+  try {
+    return await bot.search(fen, {
+      skill: level.skill,
+      depth: Math.max(level.depth ?? 0, 9),
+      movetime: Math.max(level.movetime, 350),
+    })
+  } catch (error) {
+    bot.dispose()
+    engine = null
+    throw error
+  }
+}

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { agreedResultSchema } from './room'
+import { clockSnapshotSchema } from '@/lib/time-control'
 
 const color = z.enum(['w', 'b'])
 const name = z.string().max(20)
@@ -18,6 +19,7 @@ const messageSchema = z.discriminatedUnion('t', [
     hostName: name,
     moves: z.array(z.string().max(5)).max(1200),
     result: agreedResultSchema.nullable(),
+    clock: clockSnapshotSchema,
   }),
   z.object({
     t: z.literal('move'),
@@ -30,6 +32,8 @@ const messageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('draw-decline') }),
   z.object({ t: z.literal('rematch') }),
   z.object({ t: z.literal('full') }),
+  z.object({ t: z.literal('clock'), clock: clockSnapshotSchema }),
+  z.object({ t: z.literal('bonus') }),
   z.object({ t: z.literal('ping') }),
 ])
 

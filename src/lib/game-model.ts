@@ -74,6 +74,13 @@ export class GameModel {
     this.finish({ winner: null, reason: 'agreement' })
   }
 
+  timeout(color: Color) {
+    this.finish({
+      winner: color === 'w' ? 'b' : 'w',
+      reason: 'timeout',
+    })
+  }
+
   reset(moves: string[] = [], id = newId(), result: GameResult | null = null) {
     this.commit(this.load(moves, id, result))
   }

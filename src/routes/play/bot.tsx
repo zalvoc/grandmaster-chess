@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Undo2 } from 'lucide-react'
+import { Handshake, Undo2 } from 'lucide-react'
 import { BoardSkeleton } from '@/components/game/board-skeleton'
 import { ConfirmButton } from '@/components/game/confirm-button'
 import { GameScreen } from '@/components/game/game-screen'
 import { Button } from '@/components/ui/button'
 import { botDraft, newBotDraft } from '@/lib/drafts'
-import { BOT_LEVELS, chooseBotMove } from '@/lib/engine/bot'
+import { BOT_LEVELS, chooseBotMove, evaluateBotPosition } from '@/lib/engine/bot'
 import { GameModel, useGame } from '@/lib/game-model'
 import { getSettings, useSettings } from '@/lib/settings'
+import { useGameClock } from '@/lib/use-game-clock'
 
 export const Route = createFileRoute('/play/bot')({
   ssr: false,
@@ -30,8 +31,11 @@ function BotGame() {
   )
   const [model] = useState(() => new GameModel(draft.moves, draft.id))
   const [failure, setFailure] = useState<string | null>(null)
+  const [drawMessage, setDrawMessage] = useState<string | null>(null)
+  const [evaluatingDraw, setEvaluatingDraw] = useState(false)
   const game = useGame(model)
   const { name } = useSettings()
+  const clock = useGameClock(game, model, draft.timeControl)
 
   const { userColor, level } = draft
   const botColor = userColor === 'w' ? 'b' : 'w'
@@ -66,6 +70,25 @@ function BotGame() {
   const user = { name: name || 'You' }
   const hasMoved = game.plies.some((p) => p.color === userColor)
 
+  async function offerDrawToBot() {
+    if (evaluatingDraw || game.result || botToMove) return
+    setEvaluatingDraw(true)
+    setDrawMessage(null)
+    try {
+      const offeredFen = game.fen
+      const evaluation = await evaluateBotPosition(offeredFen, level)
+      if (model.get().result || model.get().fen !== offeredFen) return
+      const botScore = botColor === 'w' ? evaluation.score : -evaluation.score
+      if (botScore <= 25) model.agreeDraw()
+      else setDrawMessage('Stockfish declines the draw and believes it has an advantage.')
+    } catch (error) {
+      console.error('Stockfish could not evaluate the draw offer', error)
+      setDrawMessage('Stockfish could not evaluate the position. Try again.')
+    } finally {
+      setEvaluatingDraw(false)
+    }
+  }
+
   return (
     <GameScreen
       game={game}
@@ -77,9 +100,18 @@ function BotGame() {
       }}
       userColor={userColor}
       canMove={!botToMove}
+      clock={clock.clock}
+      addTimeColor={botColor}
+      onAddTime={clock.addTime}
       onMove={(uci) => model.play(uci)}
       notice={
-        failed && (
+        <>
+        {drawMessage && (
+          <p role="status" className="rounded-lg border bg-white/5 px-3 py-2 text-xs text-muted-foreground">
+            {drawMessage}
+          </p>
+        )}
+        {failed && (
           <div
             role="alert"
             className="flex items-center justify-between gap-3 rounded-lg border border-blunder/50 bg-blunder/10 px-3 py-2 text-xs"
@@ -93,10 +125,19 @@ function BotGame() {
               Try again
             </Button>
           </div>
-        )
+        )}
+        </>
       }
       actions={
         <>
+          <Button
+            variant="secondary"
+            className="h-10 flex-1"
+            disabled={botToMove || game.plies.length < 2 || evaluatingDraw}
+            onClick={() => void offerDrawToBot()}
+          >
+            <Handshake /> {evaluatingDraw ? 'Evaluating…' : 'Offer draw'}
+          </Button>
           <Button
             variant="secondary"
             className="h-10 flex-1"
@@ -123,6 +164,7 @@ function BotGame() {
             className="h-11"
             onClick={() => {
               model.reset()
+              clock.reset()
               setDraft({ ...draft, userColor: botColor })
             }}
           >

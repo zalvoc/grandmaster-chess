@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { BoardPiece, LegalMove } from '@/lib/chess/game'
 import type { Color, MoveClass, PieceSymbol, Square } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
+import { useSettings } from '@/lib/settings'
 import { MoveClassIcon } from './move-class'
 
 const FILES = 'abcdefgh'
@@ -18,8 +19,11 @@ const PIECE_NAMES: Record<PieceSymbol, string> = {
   k: 'king',
 }
 
-export const pieceImage = (color: Color, type: PieceSymbol) =>
-  `/pieces/${color}${type.toUpperCase()}.svg`
+export const pieceImage = (
+  color: Color,
+  type: PieceSymbol,
+  style: 'classic' | 'flat' | 'outline' = 'classic',
+) => `/pieces/${style}/${color}${type.toUpperCase()}.svg`
 
 export type BoardArrow = {
   from: Square
@@ -75,6 +79,7 @@ export function Board({
   onMove,
   label,
 }: BoardProps) {
+  const { boardTheme, pieceStyle } = useSettings()
   const boardRef = useRef<HTMLDivElement>(null)
   const pressStart = useRef({ x: 0, y: 0, wasSelected: false })
   const [selection, setSelection] = useState<{
@@ -238,6 +243,7 @@ export function Board({
       onKeyDown={onKeyDown}
       onFocus={() => setKeyboard(true)}
       onBlur={() => setKeyboard(false)}
+      data-board-theme={boardTheme}
       className={cn(
         'relative size-(--board) rounded-md shadow-[0_1.5rem_3rem_-1.25rem_rgb(0_0_0/0.65)] outline-none select-none',
         interactive && 'touch-none',
@@ -314,7 +320,7 @@ export function Board({
         return (
           <img
             key={piece.id}
-            src={pieceImage(piece.color, piece.type)}
+            src={pieceImage(piece.color, piece.type, pieceStyle)}
             alt=""
             draggable={false}
             className={cn(
@@ -453,6 +459,7 @@ function PromotionPicker({
   onPick: (type: PieceSymbol) => void
   onCancel: () => void
 }) {
+  const { pieceStyle } = useSettings()
   const fromTop = position.row === 0
   return (
     <div
@@ -484,7 +491,7 @@ function PromotionPicker({
             }}
             className="aspect-square w-full p-[6%] outline-none hover:bg-(--square-moved)/60 focus-visible:bg-(--square-moved)/60"
           >
-            <img src={pieceImage(color, type)} alt="" className="size-full" />
+            <img src={pieceImage(color, type, pieceStyle)} alt="" className="size-full" />
           </button>
         ))}
       </div>

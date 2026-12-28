@@ -12,6 +12,7 @@ import {
   materialSummary,
 } from '@/lib/chess/game'
 import type { Color, GameResult, Ply, Square } from '@/lib/chess/types'
+import type { ClockSnapshot } from '@/lib/time-control'
 import { playMoveSound } from '@/lib/sounds'
 
 export type PlayerInfo = { name: string; note?: string }
@@ -29,6 +30,9 @@ export function BoardStage({
   arrows,
   moves,
   onMove,
+  clock,
+  addTimeColor,
+  onAddTime,
 }: {
   plies: Ply[]
   view: number
@@ -42,6 +46,9 @@ export function BoardStage({
   arrows?: BoardArrow[]
   moves?: Map<Square, LegalMove[]>
   onMove?: (uci: string) => void
+  clock?: ClockSnapshot
+  addTimeColor?: Color
+  onAddTime?: (color: Color) => void
 }) {
   const snapshots = useMemo(() => boardSnapshots(plies), [plies])
   const ply = plies[view - 1]
@@ -69,6 +76,9 @@ export function BoardStage({
       taken={material.taken[color]}
       lead={color === 'w' ? material.lead : -material.lead}
       active={!finished && turn === color}
+      clock={clock}
+      canAddTime={!finished && addTimeColor === color && clock?.timeControl !== 'unlimited'}
+      onAddTime={onAddTime}
     />
   )
 

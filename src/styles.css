@@ -211,6 +211,30 @@
     }
   }
 
+  [data-board-theme='classic'] {
+    --square-light: #eeeed2;
+    --square-dark: #769656;
+    --square-moved: #baca44;
+  }
+
+  [data-board-theme='wood'] {
+    --square-light: #efd7b0;
+    --square-dark: #9b6b43;
+    --square-moved: #d3b357;
+  }
+
+  [data-board-theme='ice'] {
+    --square-light: #e3f2fb;
+    --square-dark: #72a9ce;
+    --square-moved: #e3cf68;
+  }
+
+  [data-board-theme='neon'] {
+    --square-light: #292b3b;
+    --square-dark: #6263a5;
+    --square-moved: #b1f55b;
+  }
+
   .piece {
     transition: transform 170ms cubic-bezier(0.25, 0.8, 0.35, 1);
     will-change: transform;

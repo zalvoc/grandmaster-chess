@@ -2,6 +2,14 @@ import type { DataConnection, Peer } from 'peerjs'
 import type { Color } from '@/lib/chess/types'
 import { GameModel } from '@/lib/game-model'
 import { getSettings } from '@/lib/settings'
+import {
+  addClockTime,
+  clockRemaining,
+  initialClock,
+  settleClock,
+  switchClock,
+} from '@/lib/time-control'
+import type { ClockSnapshot } from '@/lib/time-control'
 import type { PeerMessage } from './protocol'
 import { parseMessage } from './protocol'
 import type { AgreedResult, Seat } from './room'
@@ -13,6 +21,8 @@ const SILENCE_LIMIT = 15_000
 const CONNECT_TIMEOUT = 12_000
 const RETRY_DELAY = 3_000
 const MAX_JOIN_ATTEMPTS = 5
+const CLOCK_TICK_MS = 200
+const CLOCK_BROADCAST_MS = 1_000
 
 export type OnlineStatus =
   /** Reaching the matchmaking service. */
@@ -35,6 +45,7 @@ export type OnlineState = {
   opponentName: string | null
   draw: Offer
   rematch: Offer
+  clock: ClockSnapshot
 }
 
 const otherColor = (color: Color): Color => (color === 'w' ? 'b' : 'w')
@@ -49,6 +60,7 @@ export class OnlineSession {
   private readonly code: string
   private seat: Seat
   private state: OnlineState
+  private clock: ClockSnapshot
   private listeners = new Set<() => void>()
 
   private peer: Peer | null = null
@@ -58,6 +70,8 @@ export class OnlineSession {
   private joinAttempts = 0
   private hasPlayed = false
   private heartbeat: ReturnType<typeof setInterval> | undefined
+  private clockTimer: ReturnType<typeof setInterval> | undefined
+  private lastClockBroadcast = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private connectTimer: ReturnType<typeof setTimeout> | undefined
   /** Bumped on every start and stop, so late callbacks from an old run are ignored. */
@@ -66,6 +80,7 @@ export class OnlineSession {
   constructor(code: string) {
     this.code = code
     this.seat = loadSeat(code) ?? createSeat('guest', 'w')
+    this.clock = this.seat.clock ?? initialClock(this.seat.timeControl, 'w')
     this.model = new GameModel(
       this.seat.moves,
       this.seat.gameId,
@@ -80,8 +95,15 @@ export class OnlineSession {
       opponentName: null,
       draw: 'none',
       rematch: 'none',
+      clock: this.clock,
     }
-    this.model.subscribe(() => this.persist())
+    this.model.subscribe(() => {
+      if (this.model.get().result && this.clock.activeColor) {
+        this.setClock({ ...settleClock(this.clock), activeColor: null })
+      } else {
+        this.persist()
+      }
+    })
   }
 
   subscribe = (listener: () => void) => {
@@ -100,11 +122,13 @@ export class OnlineSession {
     this.update({ status: 'starting', error: null })
     void this.openPeer(this.run)
     this.heartbeat = setInterval(() => this.checkConnection(), PING_EVERY)
+    this.clockTimer = setInterval(() => this.tickClock(), CLOCK_TICK_MS)
   }
 
   stop = () => {
     this.run++
     clearInterval(this.heartbeat)
+    clearInterval(this.clockTimer)
     clearTimeout(this.retryTimer)
     clearTimeout(this.connectTimer)
     this.connection = null
@@ -117,11 +141,46 @@ export class OnlineSession {
     const { turn, plies } = this.model.get()
     if (this.state.status !== 'connected' || turn !== this.state.myColor)
       return false
+
+    const now = Date.now()
+    const settled = settleClock(this.clock, now)
+    if (
+      this.seat.role === 'host' &&
+      settled.activeColor === turn &&
+      clockRemaining(settled, turn, now) === 0
+    ) {
+      this.setClock({ ...settled, activeColor: null })
+      this.model.timeout(turn)
+      this.sendSync()
+      return false
+    }
+
     if (!this.model.play(uci)) return false
+    this.setClock(
+      switchClock(
+        settled,
+        this.model.get().result ? null : this.model.get().turn,
+        now,
+      ),
+    )
     this.send({ t: 'move', ply: plies.length, uci })
+    if (this.seat.role === 'host') this.send({ t: 'clock', clock: this.clock })
     if (this.state.draw === 'received') this.send({ t: 'draw-decline' })
     this.update({ draw: 'none' })
     return true
+  }
+
+  /** Adds fifteen seconds to the opponent's clock (the host applies the update). */
+  addOpponentTime() {
+    if (this.model.get().result || this.clock.timeControl === 'unlimited') return
+    if (this.seat.role === 'host') {
+      this.tickClock()
+      if (this.model.get().result) return
+      this.setClock(addClockTime(this.clock, otherColor(this.state.myColor), 15))
+      this.send({ t: 'clock', clock: this.clock })
+    } else {
+      this.send({ t: 'bonus' })
+    }
   }
 
   resign() {
@@ -162,6 +221,38 @@ export class OnlineSession {
       : otherColor(this.seat.hostColor)
   }
 
+  private setClock(clock: ClockSnapshot, persist = true) {
+    this.clock = clock
+    this.seat = { ...this.seat, timeControl: clock.timeControl, clock }
+    this.update({ clock })
+    if (persist) this.persist()
+  }
+
+  private tickClock() {
+    if (
+      this.seat.role !== 'host' ||
+      this.model.get().result ||
+      this.clock.timeControl === 'unlimited' ||
+      !this.clock.activeColor
+    ) return
+
+    const now = Date.now()
+    const settled = settleClock(this.clock, now)
+    const active = settled.activeColor
+    this.setClock(settled, false)
+    if (active && clockRemaining(settled, active, now) === 0) {
+      this.setClock({ ...settled, activeColor: null })
+      this.model.timeout(active)
+      this.sendSync()
+      return
+    }
+    if (now - this.lastClockBroadcast >= CLOCK_BROADCAST_MS) {
+      this.lastClockBroadcast = now
+      this.persist()
+      this.send({ t: 'clock', clock: this.clock })
+    }
+  }
+
   private update(patch: Partial<OnlineState>) {
     this.state = { ...this.state, ...patch }
     this.listeners.forEach((listener) => listener())
@@ -173,6 +264,8 @@ export class OnlineSession {
       gameId: this.model.get().id,
       moves: this.model.moves,
       result: this.agreedResult(),
+      timeControl: this.seat.timeControl,
+      clock: this.clock,
     }
     saveSeat(this.code, this.seat)
   }
@@ -338,6 +431,15 @@ export class OnlineSession {
 
   private connected(opponentName: string) {
     this.hasPlayed = true
+    if (this.seat.role === 'host' && !this.model.get().result) {
+      const now = Date.now()
+      const settled = settleClock(this.clock, now)
+      this.setClock(
+        settled.activeColor || settled.timeControl === 'unlimited'
+          ? settled
+          : switchClock(settled, this.model.get().turn, now),
+      )
+    }
     this.joinAttempts = 0
     this.update({
       status: 'connected',
@@ -374,12 +476,17 @@ export class OnlineSession {
 
   private agreedResult(): AgreedResult | null {
     const { result } = this.model.get()
-    return result?.reason === 'resignation' || result?.reason === 'agreement'
+    return result &&
+      (result.reason === 'resignation' ||
+        result.reason === 'agreement' ||
+        result.reason === 'timeout')
       ? { winner: result.winner, reason: result.reason }
       : null
   }
 
   private sendSync() {
+    const now = Date.now()
+    this.setClock(settleClock(this.clock, now))
     this.send({
       t: 'sync',
       gameId: this.model.get().id,
@@ -387,6 +494,7 @@ export class OnlineSession {
       hostName: getSettings().name,
       moves: this.model.moves,
       result: this.agreedResult(),
+      clock: this.clock,
     })
   }
 
@@ -403,6 +511,7 @@ export class OnlineSession {
   private startRematch() {
     this.seat = { ...this.seat, hostColor: otherColor(this.seat.hostColor) }
     this.model.reset()
+    this.setClock(initialClock(this.seat.timeControl, 'w'))
     this.update({ myColor: this.myColor(), rematch: 'none', draw: 'none' })
     this.sendSync()
   }
@@ -415,21 +524,47 @@ export class OnlineSession {
         return
       case 'sync':
         if (isHost) return
-        this.seat = { ...this.seat, hostColor: message.hostColor }
+        this.seat = {
+          ...this.seat,
+          hostColor: message.hostColor,
+          timeControl: message.clock.timeControl,
+          clock: message.clock,
+        }
+        this.clock = message.clock
         this.model.reset(message.moves, message.gameId, message.result)
         this.connected(message.hostName)
-        this.update({ myColor: this.myColor(), draw: 'none', rematch: 'none' })
+        this.update({
+          myColor: this.myColor(),
+          draw: 'none',
+          rematch: 'none',
+          clock: this.clock,
+        })
         return
       case 'move': {
         const { plies, turn } = this.model.get()
         const theirTurn = turn !== this.state.myColor
+        const now = Date.now()
+        const settled = settleClock(this.clock, now)
         if (
           theirTurn &&
           message.ply === plies.length &&
+          !(isHost && settled.activeColor === turn && clockRemaining(settled, turn, now) === 0) &&
           this.model.play(message.uci)
-        )
+        ) {
+          this.setClock(
+            switchClock(
+              settled,
+              this.model.get().result ? null : this.model.get().turn,
+              now,
+            ),
+          )
           this.update({ draw: 'none' })
-        else this.resync()
+          if (isHost) this.send({ t: 'clock', clock: this.clock })
+        } else if (isHost && settled.activeColor === turn && clockRemaining(settled, turn, now) === 0) {
+          this.setClock({ ...settled, activeColor: null })
+          this.model.timeout(turn)
+          this.sendSync()
+        } else this.resync()
         return
       }
       case 'resign':
@@ -455,6 +590,18 @@ export class OnlineSession {
       case 'full':
         if (!isHost)
           this.fail('Two players are already in this game. Start a new one.')
+        return
+      case 'clock':
+        if (!isHost) this.setClock(message.clock)
+        return
+      case 'bonus':
+        if (isHost && !this.model.get().result && this.clock.timeControl !== 'unlimited') {
+          this.tickClock()
+          if (!this.model.get().result) {
+            this.setClock(addClockTime(this.clock, this.state.myColor, 15))
+            this.send({ t: 'clock', clock: this.clock })
+          }
+        }
         return
       case 'ping':
         return
