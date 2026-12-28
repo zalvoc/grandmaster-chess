@@ -21,6 +21,7 @@ import { updateSettings, useSettings } from '@/lib/settings'
 import { TIME_CONTROLS } from '@/lib/time-control'
 import type { TimeControl } from '@/lib/time-control'
 import type { GameRecord } from '@/lib/chess/types'
+import { t } from '@/lib/i18n'
 
 export const Route = createFileRoute('/')({
   ssr: false,
@@ -105,7 +106,7 @@ function HomePage() {
           <div className="flex items-center gap-3">
             <Clock3 className="size-5 text-muted-foreground" />
             <div>
-              <h2 className="text-sm font-bold">Time control</h2>
+              <h2 className="text-sm font-bold">{t('time')}</h2>
               <p className="text-xs text-muted-foreground">Used for your next game in any mode</p>
             </div>
           </div>
@@ -123,7 +124,7 @@ function HomePage() {
 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold tracking-tight">Choose your game</h2>
+            <h2 className="text-lg font-bold tracking-tight">{t('choose')}</h2>
             <span className="text-xs text-muted-foreground">Select a mode to begin</span>
           </div>
 
@@ -134,7 +135,7 @@ function HomePage() {
                   <Users className="size-6" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xl font-extrabold">Play vs Friend Online</h3>
+                  <h3 className="text-xl font-extrabold">{t('online')}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Create a private PeerJS room and invite your friend with a link or six-character room code.
                   </p>
@@ -175,7 +176,7 @@ function HomePage() {
                   <Bot className="size-6" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-extrabold">Play vs Bot</h3>
+                  <h3 className="text-xl font-extrabold">{t('bot')}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Challenge Stockfish and choose your opponent's strength.
                   </p>
@@ -202,7 +203,7 @@ function HomePage() {
                 <Gamepad2 className="size-6" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-extrabold">Pass & Play</h3>
+                <h3 className="text-lg font-extrabold">{t('local')}</h3>
                 <p className="text-sm text-muted-foreground">
                   Play with a friend on the same device. Take turns using one chessboard.
                 </p>
@@ -218,7 +219,7 @@ function HomePage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <History className="size-5 text-muted-foreground" />
-              <h2 className="text-lg font-bold tracking-tight">Game history</h2>
+              <h2 className="text-lg font-bold tracking-tight">{t('history')}</h2>
             </div>
             <span className="text-xs tabular-nums text-muted-foreground">
               {games.length} {games.length === 1 ? 'game' : 'games'}
