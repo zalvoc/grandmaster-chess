@@ -5,6 +5,9 @@ import tailwindcss from '@tailwindcss/vite'
 import netlify from '@netlify/vite-plugin-tanstack-start'
 
 const config = defineConfig({
+  preview: {
+    allowedHosts: true,
+  },
   resolve: { tsconfigPaths: true },
   plugins: [tailwindcss(), netlify(), tanstackStart(), viteReact()],
 })
