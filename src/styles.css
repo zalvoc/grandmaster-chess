@@ -1,0 +1,260 @@
+@import 'tailwindcss' source('../');
+
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * The interface is deliberately colourless: cool slate glass and bone-white
+ * controls. Saturated colour is reserved for what the engine has to say.
+ */
+:root {
+  color-scheme: dark;
+
+  --font-body: 'Archivo Variable', system-ui, sans-serif;
+  --font-heading: 'Archivo Variable', system-ui, sans-serif;
+  --font-readout: 'Martian Mono Variable', ui-monospace, monospace;
+  --content-width: 80rem;
+  --reading-width: 42rem;
+
+  --background: oklch(0.185 0.018 218);
+  --foreground: oklch(0.945 0.008 170);
+  --card: oklch(0.235 0.02 218);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.255 0.021 218);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.945 0.012 150);
+  --primary-foreground: oklch(0.21 0.02 218);
+  --secondary: oklch(0.32 0.022 218);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.29 0.02 218);
+  --muted-foreground: oklch(0.745 0.018 205);
+  --accent: oklch(0.34 0.024 218);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.63 0.17 27);
+  --destructive-foreground: oklch(0.98 0.005 170);
+  --border: oklch(0.9 0.02 200 / 13%);
+  --input: oklch(0.9 0.02 200 / 20%);
+  --ring: oklch(0.82 0.05 195);
+  --radius: 0.75rem;
+
+  /* Board */
+  --square-light: #cfdad7;
+  --square-dark: #64838b;
+  --square-moved: #d8c86a;
+  --eval-white: #f1f4ef;
+  --eval-black: #1a2327;
+
+  /* Move grades */
+  --brilliant: #35c4b5;
+  --best: #8fc151;
+  --good: #a3bba0;
+  --inaccuracy: #ecc548;
+  --mistake: #ea8f42;
+  --blunder: #e2574c;
+}
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --font-mono: var(--font-readout);
+  --container-content: var(--content-width);
+  --container-reading: var(--reading-width);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-square-light: var(--square-light);
+  --color-square-dark: var(--square-dark);
+  --color-eval-white: var(--eval-white);
+  --color-eval-black: var(--eval-black);
+  --color-brilliant: var(--brilliant);
+  --color-best: var(--best);
+  --color-good: var(--good);
+  --color-inaccuracy: var(--inaccuracy);
+  --color-mistake: var(--mistake);
+  --color-blunder: var(--blunder);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    background: var(--background);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply m-0 min-h-dvh text-foreground antialiased;
+    font-family: var(--font-body);
+  }
+
+  /* Something for the glass to refract: two pools of light over a faint lattice. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        52rem 40rem at 12% -6%,
+        oklch(0.46 0.062 200 / 60%),
+        transparent 70%
+      ),
+      radial-gradient(
+        46rem 38rem at 96% 88%,
+        oklch(0.4 0.05 175 / 48%),
+        transparent 70%
+      ),
+      repeating-conic-gradient(
+          oklch(0.9 0.02 200 / 2.2%) 0 25%,
+          transparent 0 50%
+        )
+        0 0 / 11rem 11rem;
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .glass {
+    border: 1px solid var(--border);
+    border-radius: 1.125rem;
+    background: linear-gradient(
+      165deg,
+      oklch(0.9 0.03 200 / 11%),
+      oklch(0.9 0.03 200 / 4%) 45%
+    );
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 9%),
+      0 1.5rem 3rem -1.5rem oklch(0.08 0.02 218 / 75%);
+    backdrop-filter: blur(22px) saturate(1.25);
+  }
+
+  .wordmark {
+    font-family: var(--font-heading);
+    font-stretch: 125%;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  /*
+   * The board is sized by whichever runs out first, width or height, so a whole
+   * game fits on screen without scrolling. Everything around it derives from --board.
+   */
+  .stage {
+    --eval-width: 1.625rem;
+    --board: calc(100vw - 1.5rem - var(--eval-width) - 0.5rem);
+    display: grid;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem 1.5rem;
+  }
+
+  @media (min-width: 40rem) {
+    .stage {
+      --eval-width: 1.875rem;
+      --board: min(
+        calc(100vw - 3rem - var(--eval-width) - 0.5rem),
+        max(20rem, calc(100dvh - 11.5rem))
+      );
+      padding-inline: 1.5rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .stage {
+      --board: min(
+        calc(100vw - 28.5rem - var(--eval-width)),
+        max(22rem, calc(100dvh - 11.5rem))
+      );
+      grid-template-columns: auto 23.5rem;
+      align-items: stretch;
+      gap: 1.25rem;
+    }
+  }
+
+  .stage-panel {
+    width: calc(var(--board) + var(--eval-width) + 0.5rem);
+  }
+
+  @media (min-width: 64rem) {
+    .stage-panel {
+      width: 100%;
+      /* Matches the board column, so long move lists scroll inside the panel. */
+      height: calc(var(--board) + 6.5rem);
+    }
+  }
+
+  .piece {
+    transition: transform 170ms cubic-bezier(0.25, 0.8, 0.35, 1);
+    will-change: transform;
+  }
+
+  .badge-pop {
+    animation: badge-pop 260ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  }
+
+  .eval-fill {
+    transition: transform 420ms cubic-bezier(0.3, 0.8, 0.3, 1);
+  }
+
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.9 0.02 200 / 22%) transparent;
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@utility animate-rise {
+  animation: rise 520ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piece,
+  .eval-fill {
+    transition: none;
+  }
+  .badge-pop,
+  .animate-rise {
+    animation: none;
+  }
+}

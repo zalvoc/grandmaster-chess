@@ -1,0 +1,38 @@
+import { useMemo } from 'react'
+import { classifyGame, gameAccuracy } from '@/lib/chess/classify'
+import { START_FEN } from '@/lib/chess/game'
+import type { Ply } from '@/lib/chess/types'
+import { useAnalysis } from '@/lib/engine/analysis'
+
+/** Everything the engine knows about a game: scores, grades and accuracy. */
+export function useGameAnalysis(plies: Ply[], enabled: boolean) {
+  const fens = useMemo(() => [START_FEN, ...plies.map((p) => p.after)], [plies])
+  const { evals: known, partial, status, engineName } = useAnalysis(
+    fens,
+    enabled,
+  )
+  const evals = useMemo(() => fens.map((fen) => known.get(fen)), [fens, known])
+  const verdicts = useMemo(() => classifyGame(plies, evals), [plies, evals])
+  const accuracy = useMemo(
+    () => gameAccuracy(plies, evals, verdicts),
+    [plies, evals, verdicts],
+  )
+
+  /** Falls back to the search in progress, then to the position before. */
+  const scoreAt = (view: number) =>
+    evals[view]?.score ??
+    (partial?.fen === fens[view] ? partial.eval.score : undefined) ??
+    evals[view - 1]?.score
+
+  const done = evals.filter(Boolean).length
+  return {
+    fens,
+    evals,
+    verdicts,
+    accuracy,
+    scoreAt,
+    status,
+    engineName,
+    progress: { done, total: fens.length, complete: done === fens.length },
+  }
+}

@@ -1,0 +1,10 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { BoardSkeleton } from '@/components/game/board-skeleton'
+import { LocalGame } from '@/components/game/local-game'
+
+export const Route = createFileRoute('/')({
+  ssr: false,
+  head: () => ({ meta: [{ title: 'Play chess · Grandmaster Analyzer' }] }),
+  pendingComponent: BoardSkeleton,
+  component: LocalGame,
+})

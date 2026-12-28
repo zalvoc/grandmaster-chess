@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { Board } from '@/components/chess/board'
+import type { BoardArrow } from '@/components/chess/board'
+import { EvalBar } from '@/components/chess/eval-bar'
+import { PlayerStrip } from '@/components/chess/player-strip'
+import type { MoveVerdict } from '@/lib/chess/classify'
+import type { LegalMove } from '@/lib/chess/game'
+import {
+  START_FEN,
+  boardSnapshots,
+  checkedKing,
+  materialSummary,
+} from '@/lib/chess/game'
+import type { Color, GameResult, Ply, Square } from '@/lib/chess/types'
+import { playMoveSound } from '@/lib/sounds'
+
+export type PlayerInfo = { name: string; note?: string }
+
+/** The board with its evaluation bar and both players, showing one position. */
+export function BoardStage({
+  plies,
+  view,
+  score,
+  showEval,
+  verdict,
+  result,
+  orientation,
+  players,
+  arrows,
+  moves,
+  onMove,
+}: {
+  plies: Ply[]
+  view: number
+  score: number | undefined
+  showEval: boolean
+  /** Grade of the move that led to the shown position. */
+  verdict?: MoveVerdict
+  result: GameResult | null
+  orientation: Color
+  players: Record<Color, PlayerInfo>
+  arrows?: BoardArrow[]
+  moves?: Map<Square, LegalMove[]>
+  onMove?: (uci: string) => void
+}) {
+  const snapshots = useMemo(() => boardSnapshots(plies), [plies])
+  const ply = plies[view - 1]
+  const fen = ply?.after ?? START_FEN
+  const check = useMemo(() => checkedKing(fen), [fen])
+  const material = useMemo(
+    () => materialSummary(plies.slice(0, view)),
+    [plies, view],
+  )
+  const finished = view === plies.length ? result : null
+  const turn = view % 2 === 0 ? 'w' : 'b'
+
+  // One step forward is a move being made, whether live or in review.
+  const previousView = useRef(view)
+  useEffect(() => {
+    const steppedForward = view === previousView.current + 1
+    previousView.current = view
+    if (steppedForward && plies[view - 1]) playMoveSound(plies[view - 1])
+  }, [view, plies])
+
+  const strip = (color: Color) => (
+    <PlayerStrip
+      {...players[color]}
+      color={color}
+      taken={material.taken[color]}
+      lead={color === 'w' ? material.lead : -material.lead}
+      active={!finished && turn === color}
+    />
+  )
+
+  return (
+    <div className="flex w-fit flex-col gap-2">
+      {strip(orientation === 'w' ? 'b' : 'w')}
+      <div className="flex gap-2">
+        {showEval ? (
+          <EvalBar
+            score={score}
+            result={finished}
+            orientation={orientation}
+          />
+        ) : (
+          <div
+            title="Live evaluation is off"
+            className="h-(--board) w-(--eval-width) shrink-0 rounded-md border border-dashed"
+          />
+        )}
+        <Board
+          pieces={snapshots[view]}
+          orientation={orientation}
+          positionKey={`${view}:${fen}`}
+          lastMove={ply}
+          check={check}
+          badge={
+            ply && verdict
+              ? { square: ply.to, kind: verdict.label }
+              : undefined
+          }
+          arrows={arrows}
+          moves={moves}
+          onMove={onMove}
+          label={`Chess board, ${
+            ply ? `after ${ply.color === 'w' ? 'White' : 'Black'} played ${ply.san}` : 'starting position'
+          }`}
+        />
+      </div>
+      {strip(orientation)}
+    </div>
+  )
+}

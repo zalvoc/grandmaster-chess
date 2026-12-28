@@ -1,0 +1,493 @@
+import { useMemo, useRef, useState } from 'react'
+import type { BoardPiece, LegalMove } from '@/lib/chess/game'
+import type { Color, MoveClass, PieceSymbol, Square } from '@/lib/chess/types'
+import { cn } from '@/lib/utils'
+import { MoveClassIcon } from './move-class'
+
+const FILES = 'abcdefgh'
+const INDEXES = [0, 1, 2, 3, 4, 5, 6, 7]
+const PROMOTIONS: PieceSymbol[] = ['q', 'n', 'r', 'b']
+const DRAG_THRESHOLD = 5
+
+const PIECE_NAMES: Record<PieceSymbol, string> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+}
+
+export const pieceImage = (color: Color, type: PieceSymbol) =>
+  `/pieces/${color}${type.toUpperCase()}.svg`
+
+export type BoardArrow = {
+  from: Square
+  to: Square
+  tone: 'better' | 'next'
+}
+
+type Position = { col: number; row: number }
+
+function toPosition(square: Square, orientation: Color): Position {
+  const file = FILES.indexOf(square[0])
+  const rank = Number(square[1]) - 1
+  return orientation === 'w'
+    ? { col: file, row: 7 - rank }
+    : { col: 7 - file, row: rank }
+}
+
+function toSquare({ col, row }: Position, orientation: Color): Square {
+  const file = orientation === 'w' ? col : 7 - col
+  const rank = orientation === 'w' ? 7 - row : row
+  return `${FILES[file]}${rank + 1}` as Square
+}
+
+const place = ({ col, row }: Position) =>
+  `translate(${col * 100}%, ${row * 100}%)`
+
+type BoardProps = {
+  pieces: BoardPiece[]
+  orientation: Color
+  /** Identifies the position; a half-made selection is dropped when it changes. */
+  positionKey: string
+  lastMove?: { from: Square; to: Square }
+  check?: Square | null
+  badge?: { square: Square; kind: MoveClass }
+  arrows?: BoardArrow[]
+  /** Legal moves by origin square. Leave out for a board that is only displayed. */
+  moves?: Map<Square, LegalMove[]>
+  onMove?: (uci: string) => void
+  label: string
+}
+
+type Drag = { from: Square; x: number; y: number; active: boolean }
+
+export function Board({
+  pieces,
+  orientation,
+  positionKey,
+  lastMove,
+  check,
+  badge,
+  arrows = [],
+  moves,
+  onMove,
+  label,
+}: BoardProps) {
+  const boardRef = useRef<HTMLDivElement>(null)
+  const pressStart = useRef({ x: 0, y: 0, wasSelected: false })
+  const [selection, setSelection] = useState<{
+    key: string
+    square: Square
+  } | null>(null)
+  const [promotion, setPromotion] = useState<{
+    key: string
+    from: Square
+    to: Square
+  } | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const [cursor, setCursor] = useState<Square>('e2')
+  const [keyboard, setKeyboard] = useState(false)
+
+  const interactive = moves !== undefined && onMove !== undefined
+  const selected =
+    interactive && selection?.key === positionKey ? selection.square : null
+  const promoting =
+    interactive && promotion?.key === positionKey ? promotion : null
+  const targets = (selected && moves?.get(selected)) || []
+
+  const bySquare = useMemo(
+    () => new Map(pieces.map((piece) => [piece.square, piece])),
+    [pieces],
+  )
+
+  const select = (square: Square | null) =>
+    setSelection(square && { key: positionKey, square })
+
+  /** Plays from → to if legal, asking for the piece first when promoting. */
+  const attempt = (from: Square, to: Square): boolean => {
+    const move = moves?.get(from)?.find((m) => m.to === to)
+    if (!move) return false
+    select(null)
+    if (move.promotion) setPromotion({ key: positionKey, from, to })
+    else onMove?.(from + to)
+    return true
+  }
+
+  /** Click or Enter on a square: move there, pick up a piece, or let go. */
+  const activate = (square: Square) => {
+    if (selected && attempt(selected, square)) return
+    select(moves?.has(square) && square !== selected ? square : null)
+  }
+
+  const locate = (event: React.PointerEvent) => {
+    const rect = boardRef.current!.getBoundingClientRect()
+    const size = rect.width / 8
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    const col = Math.floor(x / size)
+    const row = Math.floor(y / size)
+    const inside = col >= 0 && col < 8 && row >= 0 && row < 8
+    return {
+      x: x - size / 2,
+      y: y - size / 2,
+      square: inside ? toSquare({ col, row }, orientation) : null,
+    }
+  }
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    if (!interactive || promoting || event.button !== 0) return
+    setKeyboard(false)
+    const { x, y, square } = locate(event)
+    if (!square) return
+    if (selected && selected !== square && attempt(selected, square)) return
+    if (!moves?.has(square)) {
+      select(null)
+      return
+    }
+    pressStart.current = {
+      x: event.clientX,
+      y: event.clientY,
+      wasSelected: selected === square,
+    }
+    select(square)
+    setDrag({ from: square, x, y, active: false })
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const onPointerMove = (event: React.PointerEvent) => {
+    if (!drag) return
+    const travelled = Math.hypot(
+      event.clientX - pressStart.current.x,
+      event.clientY - pressStart.current.y,
+    )
+    if (!drag.active && travelled < DRAG_THRESHOLD) return
+    const { x, y } = locate(event)
+    setDrag({ ...drag, x, y, active: true })
+  }
+
+  const onPointerUp = (event: React.PointerEvent) => {
+    if (!drag) return
+    setDrag(null)
+    const { square } = locate(event)
+    if (drag.active) {
+      if (square && square !== drag.from) attempt(drag.from, square)
+    } else if (pressStart.current.wasSelected) {
+      select(null)
+    }
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (!interactive) return
+    if (event.key === 'Escape') {
+      setPromotion(null)
+      select(null)
+      return
+    }
+    if (promoting) return
+    const step: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }
+    if (step[event.key]) {
+      const { col, row } = toPosition(cursor, orientation)
+      const [dc, dr] = step[event.key]
+      const clamp = (n: number) => Math.max(0, Math.min(7, n))
+      setCursor(
+        toSquare({ col: clamp(col + dc), row: clamp(row + dr) }, orientation),
+      )
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      activate(cursor)
+    } else {
+      return
+    }
+    // Otherwise the page would also step through the game history.
+    event.preventDefault()
+    event.stopPropagation()
+    setKeyboard(true)
+  }
+
+  const cursorPiece = bySquare.get(cursor)
+  const cursorText = `${cursor}, ${
+    cursorPiece
+      ? `${cursorPiece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[cursorPiece.type]}`
+      : 'empty'
+  }${selected === cursor ? ', selected' : ''}${
+    targets.some((t) => t.to === cursor) ? ', legal move' : ''
+  }`
+
+  return (
+    <div
+      ref={boardRef}
+      role={interactive ? 'application' : 'img'}
+      aria-label={
+        interactive
+          ? `${label}. Use the arrow keys to move between squares and Enter to select.`
+          : label
+      }
+      tabIndex={interactive ? 0 : undefined}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => setDrag(null)}
+      // Focus stays put on mouse use, so the arrow keys keep stepping through moves.
+      onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={onKeyDown}
+      onFocus={() => setKeyboard(true)}
+      onBlur={() => setKeyboard(false)}
+      className={cn(
+        'relative size-(--board) rounded-md shadow-[0_1.5rem_3rem_-1.25rem_rgb(0_0_0/0.65)] outline-none select-none',
+        interactive && 'touch-none',
+      )}
+    >
+      <div className="absolute inset-0 grid grid-cols-8 grid-rows-8 overflow-hidden rounded-md">
+        {INDEXES.flatMap((row) =>
+          INDEXES.map((col) => {
+            const square = toSquare({ col, row }, orientation)
+            const light = (col + row) % 2 === 0
+            const target = targets.find((t) => t.to === square)
+            const moved = lastMove?.from === square || lastMove?.to === square
+            return (
+              <div
+                key={square}
+                className={cn(
+                  'relative',
+                  light ? 'bg-square-light' : 'bg-square-dark',
+                  target
+                    ? 'cursor-pointer'
+                    : interactive && moves?.has(square) && 'cursor-grab',
+                )}
+              >
+                {(moved || selected === square) && (
+                  <span
+                    className={cn(
+                      'absolute inset-0 bg-(--square-moved)',
+                      selected === square ? 'opacity-75' : 'opacity-50',
+                    )}
+                  />
+                )}
+                {check === square && (
+                  <span className="absolute inset-0 bg-[radial-gradient(circle,var(--blunder)_20%,transparent_78%)]" />
+                )}
+                {col === 0 && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'absolute top-0.5 left-1 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
+                      light ? 'text-square-dark' : 'text-square-light',
+                    )}
+                  >
+                    {square[1]}
+                  </span>
+                )}
+                {row === 7 && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'absolute right-1 bottom-0.5 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
+                      light ? 'text-square-dark' : 'text-square-light',
+                    )}
+                  >
+                    {square[0]}
+                  </span>
+                )}
+                {target &&
+                  (target.capture ? (
+                    <span className="absolute inset-[4%] rounded-full border-[calc(var(--board)*0.011)] border-[#122024]/35" />
+                  ) : (
+                    <span className="absolute inset-[34%] rounded-full bg-[#122024]/35" />
+                  ))}
+                {keyboard && interactive && cursor === square && (
+                  <span className="absolute inset-0 border-[3px] border-[#122024] outline-2 -outline-offset-4 outline-white" />
+                )}
+              </div>
+            )
+          }),
+        )}
+      </div>
+
+      {pieces.map((piece) => {
+        const dragged = drag?.active && drag.from === piece.square ? drag : null
+        return (
+          <img
+            key={piece.id}
+            src={pieceImage(piece.color, piece.type)}
+            alt=""
+            draggable={false}
+            className={cn(
+              'piece pointer-events-none absolute top-0 left-0 size-[12.5%] p-[0.6%]',
+              dragged && 'z-20 drop-shadow-lg',
+            )}
+            style={
+              dragged
+                ? {
+                    transform: `translate(${dragged.x}px, ${dragged.y}px) scale(1.12)`,
+                    transition: 'none',
+                  }
+                : { transform: place(toPosition(piece.square, orientation)) }
+            }
+          />
+        )
+      })}
+
+      {arrows.length > 0 && <Arrows arrows={arrows} orientation={orientation} />}
+
+      {badge && (
+        <SquareBadge
+          key={`${positionKey}-${badge.kind}`}
+          kind={badge.kind}
+          position={toPosition(badge.square, orientation)}
+        />
+      )}
+
+      {promoting && (
+        <PromotionPicker
+          color={promoting.to[1] === '8' ? 'w' : 'b'}
+          position={toPosition(promoting.to, orientation)}
+          onPick={(type) => {
+            setPromotion(null)
+            onMove?.(promoting.from + promoting.to + type)
+          }}
+          onCancel={() => setPromotion(null)}
+        />
+      )}
+
+      {interactive && (
+        <span className="sr-only" aria-live="polite">
+          {keyboard ? cursorText : ''}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function SquareBadge({
+  kind,
+  position,
+}: {
+  kind: MoveClass
+  position: Position
+}) {
+  return (
+    <div
+      className="pointer-events-none absolute top-0 left-0 z-10 size-[12.5%]"
+      style={{ transform: place(position) }}
+    >
+      <MoveClassIcon
+        kind={kind}
+        className={cn(
+          'badge-pop absolute size-[44%] drop-shadow-md',
+          // Overhangs the corner, except where that would leave the board.
+          position.col === 7 ? 'right-[2%]' : '-right-[16%]',
+          position.row === 0 ? 'top-[2%]' : '-top-[16%]',
+        )}
+      />
+    </div>
+  )
+}
+
+function Arrows({
+  arrows,
+  orientation,
+}: {
+  arrows: BoardArrow[]
+  orientation: Color
+}) {
+  return (
+    <svg
+      viewBox="0 0 8 8"
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-10 size-full"
+    >
+      {arrows.map(({ from, to, tone }) => {
+        const a = toPosition(from, orientation)
+        const b = toPosition(to, orientation)
+        const dx = b.col - a.col
+        const dy = b.row - a.row
+        const length = Math.hypot(dx, dy)
+        const better = tone === 'better'
+        const shaft = better ? 0.1 : 0.065
+        const head = better ? 0.26 : 0.2
+        const start = 0.3
+        const neck = length - 0.12 - head * 1.35
+        // Drawn pointing right from the origin square, then rotated into place.
+        const points = [
+          [start, -shaft],
+          [neck, -shaft],
+          [neck, -head],
+          [length - 0.12, 0],
+          [neck, head],
+          [neck, shaft],
+          [start, shaft],
+        ]
+        return (
+          <polygon
+            key={`${tone}${from}${to}`}
+            points={points.map((p) => p.join(',')).join(' ')}
+            transform={`translate(${a.col + 0.5} ${a.row + 0.5}) rotate(${
+              (Math.atan2(dy, dx) * 180) / Math.PI
+            })`}
+            fill={better ? 'var(--best)' : '#f4f8f5'}
+            stroke="#10191c"
+            strokeWidth={0.025}
+            strokeLinejoin="round"
+            opacity={better ? 0.92 : 0.7}
+          />
+        )
+      })}
+    </svg>
+  )
+}
+
+function PromotionPicker({
+  color,
+  position,
+  onPick,
+  onCancel,
+}: {
+  color: Color
+  position: Position
+  onPick: (type: PieceSymbol) => void
+  onCancel: () => void
+}) {
+  const fromTop = position.row === 0
+  return (
+    <div
+      className="absolute inset-0 z-30 rounded-md bg-background/55"
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        onCancel()
+      }}
+    >
+      <div
+        role="dialog"
+        aria-label="Promote pawn to"
+        className={cn(
+          'absolute flex w-[12.5%] flex-col overflow-hidden rounded-md bg-eval-white shadow-2xl',
+          fromTop ? 'top-0' : 'bottom-0 flex-col-reverse',
+        )}
+        style={{ left: `${position.col * 12.5}%` }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {PROMOTIONS.map((type, i) => (
+          <button
+            key={type}
+            type="button"
+            autoFocus={i === 0}
+            aria-label={PIECE_NAMES[type]}
+            onClick={() => onPick(type)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') event.stopPropagation()
+            }}
+            className="aspect-square w-full p-[6%] outline-none hover:bg-(--square-moved)/60 focus-visible:bg-(--square-moved)/60"
+          >
+            <img src={pieceImage(color, type)} alt="" className="size-full" />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
