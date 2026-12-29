@@ -35,16 +35,9 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        # Keep pnpm's 24-hour minimum release-age protection. These six exact
-        # lockfile versions were published recently and are already integrity-pinned.
-        run: >-
-          pnpm install --frozen-lockfile
-          --minimum-release-age-exclude @typescript-eslint/project-service@8.78.0
-          --minimum-release-age-exclude @typescript-eslint/tsconfig-utils@8.78.0
-          --minimum-release-age-exclude @typescript-eslint/types@8.78.0
-          --minimum-release-age-exclude @typescript-eslint/typescript-estree@8.78.0
-          --minimum-release-age-exclude @typescript-eslint/visitor-keys@8.78.0
-          --minimum-release-age-exclude ts-api-utils@2.5.1
+        # Supply-chain age exceptions and the single approved build script are
+        # reviewed explicitly in pnpm-workspace.yaml.
+        run: pnpm install --frozen-lockfile
 
       # TanStack Start generates routeTree.gen.ts during the build.
       - name: Production build
