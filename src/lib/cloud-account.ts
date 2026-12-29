@@ -154,3 +154,5 @@ export async function writeCloudProfile(
   })
   if (!response.ok) throw new Error('Could not save your cloud profile.')
 }
+
+export type CloudAccountController = ReturnType<typeof useCloudAccount>
