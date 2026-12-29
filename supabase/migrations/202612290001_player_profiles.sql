@@ -9,6 +9,8 @@ create table if not exists public.player_profiles (
 
 alter table public.player_profiles enable row level security;
 
+grant select, insert, update on public.player_profiles to authenticated;
+
 drop policy if exists "Players can read their own profile" on public.player_profiles;
 create policy "Players can read their own profile"
   on public.player_profiles for select
