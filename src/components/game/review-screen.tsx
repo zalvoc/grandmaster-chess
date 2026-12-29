@@ -40,6 +40,8 @@ import type {
 import { analysis as analysisService } from '@/lib/engine/analysis'
 import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
+import { detectOpening } from '@/lib/openings'
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { BoardStage } from './board-stage'
 import { EngineNotice } from './engine-notice'
@@ -74,7 +76,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
       record.evals,
     )
   }, [plies, record.evals])
-  const { arrows: showArrows } = useSettings()
+  const { arrows: showArrows, language } = useSettings()
   const [view, setView] = useState(0)
   const [flipped, setFlipped] = useState(record.userColor === 'b')
   const [playing, setPlaying] = useState(false)
@@ -196,7 +198,12 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
           </div>
 
           <div className="space-y-4 border-b p-4">
+            <div className="space-y-1">
+              <p className="text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">{language === 'ru' ? 'Дебют' : 'Opening'}</p>
+              <p className="text-sm font-semibold">{detectOpening(plies.slice(0, view).map((item) => item.san), language)}</p>
+            </div>
             <Coach
+              language={language}
               ply={ply}
               verdict={verdict}
               before={before}
@@ -270,7 +277,9 @@ function Coach({
   current,
   fen,
   summary,
+  language,
 }: {
+  language: 'ru' | 'en'
   ply?: Ply
   verdict?: MoveVerdict
   before?: PositionEval
@@ -286,7 +295,8 @@ function Coach({
   )
 
   return (
-    <div className="min-h-[5.5rem] space-y-2">
+    <div className="min-h-[5.5rem] space-y-2 rounded-xl bg-muted/35 p-3">
+      <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground"><span className="grid size-7 place-items-center rounded-full bg-primary/15 text-base">♟</span>{language === 'ru' ? 'Тренер-гроссмейстер' : 'Grandmaster coach'}</div>
       {ply ? (
         <div className="flex items-center gap-3">
           {verdict ? (
@@ -302,12 +312,12 @@ function Coach({
                   className="ml-2"
                   style={{ color: MOVE_CLASSES[verdict.label].color }}
                 >
-                  {MOVE_CLASSES[verdict.label].name}
+                  {t(verdict.label)}
                 </span>
               )}
             </p>
             <p className="text-sm text-muted-foreground">
-              {explain(ply, verdict, before, better)}
+              {explain(ply, verdict, before, better, language)}
             </p>
           </div>
           {current && (
@@ -320,13 +330,13 @@ function Coach({
         <div>
           <p className="text-lg leading-tight font-bold">{summary}</p>
           <p className="text-sm text-muted-foreground">
-            Step through with the arrow keys or the buttons.
+            {language === 'ru' ? 'Переключайте ходы стрелками или кнопками.' : 'Step through with the arrow keys or the buttons.'}
           </p>
         </div>
       )}
       {line.length > 0 && (
         <p className="truncate text-xs text-muted-foreground">
-          Best line: <span className="text-foreground">{line.join(' ')}</span>
+          {language === 'ru' ? 'Лучшее продолжение:' : 'Best line:'} <span className="text-foreground">{line.join(' ')}</span>
         </p>
       )}
     </div>
@@ -338,19 +348,21 @@ function explain(
   verdict: MoveVerdict | undefined,
   before: PositionEval | undefined,
   better: string | undefined,
+  language: 'ru' | 'en',
 ): string {
-  if (!verdict || !before) return 'Waiting for the engine.'
-  if (ply.san.endsWith('#')) return 'Checkmate.'
+  if (!verdict || !before) return language === 'ru' ? 'Ожидание анализа движка.' : 'Waiting for the engine.'
+  if (ply.san.endsWith('#')) return language === 'ru' ? 'Мат! Отличное завершение атаки.' : 'Checkmate.'
   if (verdict.label === 'brilliant')
-    return 'Gives up material, and it’s the strongest move here.'
+    return language === 'ru' ? 'Блестящая жертва материала: расчёт подтверждает, что это сильнейшее продолжение.' : 'A brilliant material sacrifice: the engine confirms this is the strongest continuation.'
   if (!better)
     return ply.uci === before.best
-      ? 'The engine’s first choice.'
-      : 'As strong as the engine’s first choice.'
+      ? (language === 'ru' ? 'Лучший ход по оценке движка.' : 'The engine’s first choice.')
+      : (language === 'ru' ? 'Практически не уступает лучшему ходу.' : 'As strong as the engine’s first choice.')
   const sign = ply.color === 'w' ? 1 : -1
   if (isMateScore(before.score) && before.score * sign > 0)
-    return `${better} would have forced checkmate.`
-  return `${better} was stronger by ${(verdict.loss / 100).toFixed(1)}.`
+    return language === 'ru' ? `${better} форсировал мат. Это упущенная возможность.` : `${better} would have forced checkmate.`
+  if (language === 'ru') return `Сильнее было ${better}: сыгранный ход уступает примерно ${(verdict.loss / 100).toFixed(1)} пешки по оценке движка. Проверьте тактические угрозы и безопасность короля.`
+  return `${better} was stronger by ${(verdict.loss / 100).toFixed(1)} pawns. Check the tactical threats and king safety.`
 }
 
 function Summary({
@@ -401,7 +413,7 @@ function Summary({
             </span>
             <span className="flex items-center justify-center gap-2 text-muted-foreground">
               <MoveClassIcon kind={kind} className="size-4" />
-              {MOVE_CLASSES[kind].name}
+              {t(kind)}
             </span>
             <span
               className="text-right font-semibold"

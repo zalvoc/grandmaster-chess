@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FlipVertical2, Gauge } from 'lucide-react'
@@ -187,7 +188,7 @@ export function GameScreen({
                     <span className="truncate">
                       <strong>{shownPly.san}</strong>{' '}
                       <span className="text-muted-foreground">
-                        {MOVE_CLASSES[verdict.label].name}
+                        {t(verdict.label)}
                         {verdict.loss >= 10 &&
                           `, gave up ${(verdict.loss / 100).toFixed(1)}`}
                       </span>

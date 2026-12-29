@@ -71,7 +71,8 @@ function tone(
 }
 
 function play(sound: (ctx: AudioContext) => void) {
-  if (!getSettings().sound) return
+  const settings = getSettings()
+  if (!settings.sound || settings.soundStyle === 'off' || settings.volume <= 0) return
   const ctx = audio()
   if (ctx) sound(ctx)
 }

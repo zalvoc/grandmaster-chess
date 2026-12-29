@@ -235,6 +235,16 @@
     --square-moved: #b1f55b;
   }
 
+
+  [data-board-theme='tournament'] { --square-light: #dce8f2; --square-dark: #4b7395; --square-moved: #f5d76e; }
+  [data-board-theme='marble'] { --square-light: #e6e5e1; --square-dark: #777b83; --square-moved: #e6c46a; }
+  [data-board-theme='cyberpunk'] { --square-light: #27213d; --square-dark: #8b35a8; --square-moved: #00f5d4; }
+  [data-board-theme='emerald'] { --square-light: #d8e8d5; --square-dark: #176b50; --square-moved: #f4db70; }
+  [data-board-theme='sand'] { --square-light: #f0dfbd; --square-dark: #ad8050; --square-moved: #d9e879; }
+  [data-board-theme='graphite'] { --square-light: #aeb5bd; --square-dark: #414a55; --square-moved: #d3a7ff; }
+
+  [data-coordinates='outside'] .coordinate-rank { left: -1rem; }\n  [data-coordinates='outside'] .coordinate-file { bottom: -1rem; }\n  [data-piece-animation='instant'] .piece { transition: none !important; }
+
   .piece {
     transition: transform 170ms cubic-bezier(0.25, 0.8, 0.35, 1);
     will-change: transform;
