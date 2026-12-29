@@ -16,6 +16,7 @@ export function PlayerStrip({
   clockRunning = false,
   showAddTime = false,
   onAddTime,
+  reaction,
 }: {
   name: string
   note?: string
@@ -30,6 +31,7 @@ export function PlayerStrip({
   clockRunning?: boolean
   showAddTime?: boolean
   onAddTime?: () => void
+  reaction?: string
 }) {
   const { pieceStyle, language } = useSettings()
   const text = (value: string) => tr(language, value)
@@ -37,20 +39,27 @@ export function PlayerStrip({
   const displayNote = note === 'White' || note === 'Black' ? text(note) : note
   return (
     <div className="flex h-10 items-center gap-2.5">
-      <span
-        className={cn(
-          'grid size-8 shrink-0 place-items-center rounded-md border transition-colors',
-          active ? 'border-primary bg-white/15' : 'bg-white/5',
+      <span className="relative grid size-8 shrink-0 place-items-center">
+        <span
+          className={cn(
+            'grid size-8 place-items-center rounded-md border transition-colors',
+            active ? 'border-primary bg-white/15' : 'bg-white/5',
+          )}
+        >
+          <img src={pieceImage(color, 'k', pieceStyle)} alt="" className="size-6" />
+        </span>
+        {reaction && (
+          <span className="pointer-events-none absolute bottom-9 left-0 z-30 max-w-48 animate-rise whitespace-nowrap rounded-xl border border-primary/25 bg-popover px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-xl" role="status">
+            {reaction}
+          </span>
         )}
-      >
-        <img src={pieceImage(color, 'k', pieceStyle)} alt="" className="size-6" />
       </span>
       <div className="min-w-0">
         <p className="flex items-baseline gap-2 text-sm leading-tight font-semibold">
           <span className="truncate">{displayName}</span>
           {displayNote && (
             <span className="truncate text-xs font-normal text-muted-foreground">
-              {note}
+              {displayNote}
             </span>
           )}
         </p>

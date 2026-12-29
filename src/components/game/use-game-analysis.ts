@@ -4,11 +4,22 @@ import { START_FEN } from '@/lib/chess/game'
 import type { Ply } from '@/lib/chess/types'
 import { useAnalysis } from '@/lib/engine/analysis'
 
+const NO_EXTRA_FENS: string[] = []
+
 /** Everything the engine knows about a game: scores, grades and accuracy. */
-export function useGameAnalysis(plies: Ply[], enabled: boolean, startFen = START_FEN) {
+export function useGameAnalysis(
+  plies: Ply[],
+  enabled: boolean,
+  startFen = START_FEN,
+  extraFens: string[] = NO_EXTRA_FENS,
+) {
   const fens = useMemo(() => [startFen, ...plies.map((p) => p.after)], [plies, startFen])
+  const requestedFens = useMemo(
+    () => [...new Set([...fens, ...extraFens])],
+    [fens, extraFens],
+  )
   const { evals: known, partial, status, engineName } = useAnalysis(
-    fens,
+    requestedFens,
     enabled,
   )
   const evals = useMemo(() => fens.map((fen) => known.get(fen)), [fens, known])

@@ -5,7 +5,7 @@ import {
   useMemo,
   useState,
 } from 'react'
-import { ClipboardCopy, FlipVertical2, Pause, Play } from 'lucide-react'
+import { ClipboardCopy, FlipVertical2, Pause, Play, RotateCcw, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { BoardArrow } from '@/components/chess/board'
 import { EvalGraph } from '@/components/chess/eval-graph'
@@ -24,9 +24,12 @@ import { Switch } from '@/components/ui/switch'
 import type { MoveVerdict } from '@/lib/chess/classify'
 import {
   START_FEN,
+  boardResult,
   describeResult,
   replay,
   resultScore,
+  legalMoves,
+  tryMove,
   toPgn,
   uciToSan,
 } from '@/lib/chess/game'
@@ -38,6 +41,7 @@ import type {
   PositionEval,
   Square,
 } from '@/lib/chess/types'
+import { Chess } from 'chess.js'
 import { analysis as analysisService } from '@/lib/engine/analysis'
 import { saveGame } from '@/lib/history'
 import { saveMistakePuzzles } from '@/lib/mistake-puzzles'
@@ -85,22 +89,36 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
   const [view, setView] = useState(0)
   const [flipped, setFlipped] = useState(record.userColor === 'b')
   const [playing, setPlaying] = useState(false)
-
+  const [variation, setVariation] = useState<{ baseView: number; moves: string[] } | null>(null)
+  const mainFens = useMemo(() => [initialFen, ...plies.map((ply) => ply.after)], [initialFen, plies])
+  const variationBaseFen = variation
+    ? (variation.baseView === 0 ? initialFen : plies[variation.baseView - 1]?.after ?? initialFen)
+    : initialFen
+  const variationTail = useMemo(
+    () => variation ? replay(variation.moves, variationBaseFen).plies : [],
+    [variation, variationBaseFen],
+  )
+  const activePlies = useMemo(
+    () => variation ? [...plies.slice(0, variation.baseView), ...variationTail] : plies,
+    [variation, plies, variationTail],
+  )
+  const activeView = variation ? activePlies.length : view
+  const activeFen = activeView === 0 ? initialFen : activePlies[activeView - 1]?.after ?? initialFen
   const { evals, verdicts, accuracy, scoreAt, status, engineName, progress } =
-    useGameAnalysis(plies, true, initialFen)
+    useGameAnalysis(activePlies, true, initialFen, mainFens)
 
   useEffect(() => {
-    if (progress.complete && record.evals.some((e) => !e))
+    if (!variation && progress.complete && record.evals.some((e) => !e))
       saveGame({ ...record, evals: evals.map((e) => e ?? null) })
-  }, [progress.complete, record, evals])
+  }, [variation, progress.complete, record, evals])
 
   useEffect(() => {
-    if (progress.complete && plies.length > 0)
+    if (!variation && progress.complete && plies.length > 0)
       showAchievementToasts(addAchievementProgress('analysedGames', record.id), language)
-  }, [progress.complete, plies.length, record.id, language])
+  }, [variation, progress.complete, plies.length, record.id, language])
 
   useEffect(() => {
-    if (!progress.complete || !record.userColor) return
+    if (variation || !progress.complete || !record.userColor) return
     const mistakes = plies.flatMap((ply, index) => {
       const verdict = verdicts[index]
       const bestMove = evals[index]?.best
@@ -118,7 +136,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
       }]
     })
     saveMistakePuzzles(mistakes)
-  }, [progress.complete, record.id, record.userColor, record.playedAt, plies, verdicts, evals, initialFen])
+  }, [variation, progress.complete, record.id, record.userColor, record.playedAt, plies, verdicts, evals, initialFen])
 
   const last = plies.length
   const advance = useEffectEvent(() => {
@@ -133,13 +151,27 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
 
   const select = (next: number) => {
     setPlaying(false)
-    setView(next)
+    setVariation(null)
+    setView(Math.min(next, plies.length))
   }
 
-  const ply = plies[view - 1]
-  const verdict = verdicts[view - 1]
-  const before = evals[view - 1]
-  const current = evals[view]
+  const ply = activePlies[activeView - 1]
+  const verdict = verdicts[activeView - 1]
+  const before = evals[activeView - 1]
+  const current = evals[activeView]
+
+  const exploreMove = (uci: string) => {
+    const baseView = variation?.baseView ?? view
+    const baseFen = baseView === 0 ? initialFen : plies[baseView - 1]?.after ?? initialFen
+    const candidateMoves = variation?.moves ?? []
+    const chess = new Chess(baseFen)
+    for (const move of candidateMoves) {
+      if (!tryMove(chess, move)) return
+    }
+    if (!tryMove(chess, uci)) return
+    setPlaying(false)
+    setVariation({ baseView, moves: [...candidateMoves, uci] })
+  }
 
   const arrows = useMemo(() => {
     if (!showArrows) return []
@@ -177,18 +209,20 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
           Review: {record.white} against {record.black}
         </h1>
         <BoardStage
-          plies={plies}
-          view={view}
-          score={scoreAt(view)}
+          plies={activePlies}
+          view={activeView}
+          score={scoreAt(activeView)}
           showEval
           verdict={verdict}
-          result={record.result}
+          result={variation ? boardResult(new Chess(activeFen)) : record.result}
           orientation={flipped ? 'b' : 'w'}
           players={{
             w: { name: record.white, note: 'White' },
             b: { name: record.black, note: 'Black' },
           }}
           arrows={arrows}
+          moves={legalMoves(activeFen)}
+          onMove={exploreMove}
           initialFen={initialFen}
         />
 
@@ -196,8 +230,8 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
           {/* On phones the controls sit right under the board, within thumb reach. */}
           <div className="order-first space-y-3 border-b p-3 lg:sticky lg:bottom-0 lg:order-last lg:rounded-b-[1.125rem] lg:border-t lg:border-b-0 lg:bg-card">
             <Transport
-              view={view}
-              last={last}
+              view={activeView}
+              last={activePlies.length}
               onSelect={select}
               onFlip={() => setFlipped(!flipped)}
             >
@@ -206,7 +240,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
                 aria-label={playing ? text('Pause') : text('Play through the game')}
                 title={playing ? text('Pause') : text('Play through the game')}
                 onClick={() => {
-                  if (!playing && view === last) setView(0)
+                  if (!playing && activeView === activePlies.length) { setVariation(null); setView(0) }
                   setPlaying(!playing)
                 }}
                 className="h-10 flex-1 px-0"
@@ -229,7 +263,21 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
             </Transport>
           </div>
 
-          <div className="space-y-4 border-b p-4">
+          <div className="space-y-3 border-b p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/[0.06] px-3 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <Sparkles className="size-4 shrink-0 text-primary" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">{text('Variation Explorer')}</p>
+                  <p className="text-[0.68rem] text-muted-foreground">{text('Make an alternative move on the board to explore a new line. Stockfish will evaluate the variation live.')}</p>
+                </div>
+              </div>
+              {variation && (
+                <Button type="button" size="sm" variant="secondary" onClick={() => setVariation(null)}>
+                  <RotateCcw className="size-3.5" /> {text('Return to game')}
+                </Button>
+              )}
+            </div>
             <Coach
               ply={ply}
               verdict={verdict}
@@ -267,22 +315,22 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
             )}
           </div>
 
-          <Summary plies={plies} verdicts={verdicts} accuracy={accuracy} />
+          <Summary plies={activePlies} verdicts={verdicts} accuracy={accuracy} />
 
           <div className="border-b p-4">
             <EvalGraph
               evals={evals}
               verdicts={verdicts}
-              view={view}
+              view={activeView}
               onSelect={select}
             />
           </div>
 
-          <OpeningLabel plies={plies} />
+          <OpeningLabel plies={activePlies} />
           <MoveList
-            plies={plies}
+            plies={activePlies}
             verdicts={verdicts}
-            view={view}
+            view={activeView}
             onSelect={select}
             className="max-h-72 min-h-36 flex-1 lg:max-h-none"
           />

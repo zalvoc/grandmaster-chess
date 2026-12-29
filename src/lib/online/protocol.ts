@@ -4,6 +4,7 @@ import { agreedResultSchema } from './room'
 
 const color = z.enum(['w', 'b'])
 const name = z.string().max(20)
+const reactionId = z.enum(['good-move', 'blunder', 'respect', 'clock'])
 const ratings = z.object({ bullet: z.number().int().min(100).max(4000), blitz: z.number().int().min(100).max(4000), rapid: z.number().int().min(100).max(4000), classical: z.number().int().min(100).max(4000) })
 
 const messageSchema = z.discriminatedUnion('t', [
@@ -32,6 +33,7 @@ const messageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('draw-accept') }),
   z.object({ t: z.literal('draw-decline') }),
   z.object({ t: z.literal('rematch') }),
+  z.object({ t: z.literal('reaction'), id: reactionId }),
   z.object({ t: z.literal('full') }),
   z.object({ t: z.literal('ping') }),
 ])

@@ -48,7 +48,7 @@ function OnlineGame({ code }: { code: string }) {
     return session.stop
   }, [session])
 
-  const { status, error, myColor, opponentName, opponentRating, rated, draw, rematch } = online
+  const { status, error, myColor, opponentName, opponentRating, rated, draw, rematch, reaction } = online
   const connected = status === 'connected'
 
   // Someone waiting for a friend has probably switched to another tab.
@@ -60,6 +60,12 @@ function OnlineGame({ code }: { code: string }) {
       playNoticeSound()
     wasConnected.current = connected
   }, [connected, needsAttention])
+
+  useEffect(() => {
+    if (!reaction) return
+    const timer = setTimeout(() => session.clearReaction(reaction.sequence), 3_000)
+    return () => clearTimeout(timer)
+  }, [session, reaction])
 
   const [met, setMet] = useState(false)
   if (connected && !met) setMet(true)
@@ -115,6 +121,16 @@ function OnlineGame({ code }: { code: string }) {
     name: opponentName ?? text('Opponent'),
     note: connected ? (opponentRating === null ? undefined : `${opponentRating} ${eloLabel}`) : text('Disconnected'),
   }
+  const reactionLabel = reaction ? text(({
+    'good-move': 'Good move! 👏',
+    blunder: 'Blunder! 😱',
+    respect: 'Respect 🤝',
+    clock: 'Time is ticking ⏱️',
+  } as const)[reaction.id]) : undefined
+  const playerInfo = (color: 'w' | 'b') => ({
+    ...(color === myColor ? me : opponent),
+    reaction: reaction?.color === color ? reactionLabel : undefined,
+  })
 
   return (
     <GameScreen
@@ -122,8 +138,8 @@ function OnlineGame({ code }: { code: string }) {
       mode="online"
       title={language === 'ru' ? `Комната ${code}` : `Room ${code}`}
       players={{
-        w: myColor === 'w' ? me : opponent,
-        b: myColor === 'b' ? me : opponent,
+        w: playerInfo('w'),
+        b: playerInfo('b'),
       }}
       userColor={myColor}
       rated={rated}
@@ -165,6 +181,20 @@ function OnlineGame({ code }: { code: string }) {
       }
       actions={
         <>
+          {!game.result && connected && (
+            <div className="mb-1 flex w-full flex-wrap gap-1.5" aria-label={text('Quick reactions')}>
+              {([
+                ['good-move', 'Good move! 👏'],
+                ['blunder', 'Blunder! 😱'],
+                ['respect', 'Respect 🤝'],
+                ['clock', 'Time is ticking ⏱️'],
+              ] as const).map(([id, label]) => (
+                <Button key={id} type="button" size="sm" variant="ghost" className="h-8 px-2 text-[0.68rem]" onClick={() => session.sendReaction(id)}>
+                  {text(label)}
+                </Button>
+              ))}
+            </div>
+          )}
           <Button
             variant="secondary"
             className="h-10 flex-1"

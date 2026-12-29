@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Settings, Volume2, VolumeX, UserRound, Trophy } from 'lucide-react'
+import { Settings, Volume2, VolumeX, UserRound, Trophy, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -22,6 +22,9 @@ import { updateSettings, useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
 import { Progress } from '@/components/ui/progress'
 import { ACHIEVEMENTS, achievementProgress, useAchievements } from '@/lib/achievements'
+import { useHistory } from '@/lib/history'
+import { identifyOpening } from '@/lib/chess/openings'
+import { replay } from '@/lib/chess/game'
 
 const boardThemes = [
   { value: 'classic', label: 'Classic green · Chess.com', colors: ['#eeeed2', '#769656'] },
@@ -97,9 +100,30 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   const [ratingCategory, setRatingCategory] = useState<'bullet' | 'blitz' | 'rapid' | 'classical'>('blitz')
   const profile = usePlayerProfile()
   const achievementState = useAchievements()
+  const games = useHistory()
   const currentRating = profile.ratings.blitz
   const displayName = settings.name || profile.nickname || (language === 'ru' ? 'Игрок' : 'Player')
   const text = (value: string) => tr(language, value)
+  const openingStats = useMemo(() => {
+    const groups = new Map<string, { white: { games: number; wins: number }; black: { games: number; wins: number } }>()
+    for (const game of games) {
+      if (!game.userColor || game.mode === 'sample' || game.moves.length === 0) continue
+      const opening = identifyOpening(replay(game.moves, game.initialFen).plies, language)
+      if (!opening) continue
+      const group = groups.get(opening.name) ?? {
+        white: { games: 0, wins: 0 },
+        black: { games: 0, wins: 0 },
+      }
+      const side = game.userColor === 'w' ? group.white : group.black
+      side.games++
+      if (game.result.winner === game.userColor) side.wins++
+      groups.set(opening.name, group)
+    }
+    return [...groups.entries()]
+      .map(([name, stats]) => ({ name, ...stats, total: stats.white.games + stats.black.games }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8)
+  }, [games, language])
 
   return (
     <header className="mx-auto flex h-14 w-full max-w-[96rem] items-center gap-3 px-3 sm:px-6">
@@ -166,6 +190,22 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
                 <ProfileStat label={text('Daily Streak')} value={`${profile.dailyStreak} ${text('days')}`} />
                 <ProfileStat label={text('Puzzle ELO')} value={String(profile.puzzleRating)} />
               </div>
+              <section className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold"><BookOpen className="size-4 text-primary" />{text('My openings')}</h3>
+                {openingStats.length === 0 ? (
+                  <p className="text-xs leading-relaxed text-muted-foreground">{text('Play rated or online games with a recognised opening to see your results here.')}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {openingStats.map((opening) => (
+                      <div key={opening.name} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-white/5 pb-2 last:border-0 last:pb-0">
+                        <span className="truncate text-xs font-semibold">{opening.name}</span>
+                        <span className="whitespace-nowrap text-[0.68rem] text-muted-foreground">{text('White')}: {percent(opening.white.wins, opening.white.games)}% <span className="text-muted-foreground/70">({opening.white.games})</span></span>
+                        <span className="whitespace-nowrap text-[0.68rem] text-muted-foreground">{text('Black')}: {percent(opening.black.wins, opening.black.games)}% <span className="text-muted-foreground/70">({opening.black.games})</span></span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
                 </div>
               </TabsContent>
               <TabsContent value="achievements" className="space-y-3 pt-4">

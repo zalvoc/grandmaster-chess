@@ -168,9 +168,10 @@ function PuzzlesPage() {
           </div>
         </div>
 
-        <div className="mb-5 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-white/[0.025] p-1">
+        <div className="mb-5 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-white/[0.025] p-1">
           <button type="button" onClick={() => selectTab('classic')} aria-pressed={tab === 'classic'} className={`rounded-lg px-3 py-3 text-sm font-bold ${tab === 'classic' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{text('Tactical trainer')} <span className="ml-1 text-xs opacity-75">{CLASSIC_PUZZLES.length}</span></button>
           <button type="button" onClick={() => selectTab('mistakes')} aria-pressed={tab === 'mistakes'} className={`rounded-lg px-3 py-3 text-sm font-bold ${tab === 'mistakes' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{text('My mistakes')} <span className="ml-1 text-xs opacity-75">{mistakes.length}</span></button>
+          <Link to="/training/endgames" className="flex items-center justify-center rounded-lg px-3 py-3 text-center text-sm font-bold text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground">{text('Endgames')}</Link>
         </div>
 
         {!puzzle ? (

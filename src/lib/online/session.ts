@@ -28,6 +28,8 @@ export type OnlineStatus =
   | 'failed'
 
 export type Offer = 'none' | 'sent' | 'received'
+export type QuickReactionId = 'good-move' | 'blunder' | 'respect' | 'clock'
+export type OnlineReaction = { id: QuickReactionId; color: Color; sequence: number }
 
 export type OnlineState = {
   role: Seat['role']
@@ -39,6 +41,7 @@ export type OnlineState = {
   rated: boolean
   draw: Offer
   rematch: Offer
+  reaction: OnlineReaction | null
 }
 
 const otherColor = (color: Color): Color => (color === 'w' ? 'b' : 'w')
@@ -69,6 +72,7 @@ export class OnlineSession {
   private connectTimer: ReturnType<typeof setTimeout> | undefined
   /** Bumped on every start and stop, so late callbacks from an old run are ignored. */
   private run = 0
+  private reactionSequence = 0
 
   constructor(code: string) {
     this.code = code
@@ -90,6 +94,7 @@ export class OnlineSession {
       rated: this.seat.rated,
       draw: 'none',
       rematch: 'none',
+      reaction: null,
     }
     this.model.subscribe(() => this.persist())
   }
@@ -170,6 +175,17 @@ export class OnlineSession {
     } else {
       this.send({ t: 'add-time', by: this.state.myColor })
     }
+  }
+
+  /** Sends a small, translated-by-id reaction through the peer data channel. */
+  sendReaction(id: QuickReactionId) {
+    if (this.state.status !== 'connected' || this.model.get().result) return
+    this.update({ reaction: { id, color: this.state.myColor, sequence: ++this.reactionSequence } })
+    this.send({ t: 'reaction', id })
+  }
+
+  clearReaction(sequence: number) {
+    if (this.state.reaction?.sequence === sequence) this.update({ reaction: null })
   }
 
   /** Offers a draw, or accepts the one on the table. */
@@ -488,7 +504,7 @@ export class OnlineSession {
     this.seat = { ...this.seat, hostColor: otherColor(this.seat.hostColor) }
     this.model.reset()
     this.clock.reset('w')
-    this.update({ myColor: this.myColor(), rematch: 'none', draw: 'none' })
+    this.update({ myColor: this.myColor(), rematch: 'none', draw: 'none', reaction: null })
     this.sendSync()
   }
 
@@ -510,7 +526,7 @@ export class OnlineSession {
         this.clock.apply(message.clock)
         this.model.reset(message.moves, message.gameId, message.result)
         this.connected(message.hostName, message.hostRating)
-        this.update({ myColor: this.myColor(), opponentRating: message.hostRating, rated: message.rated, draw: 'none', rematch: 'none' })
+        this.update({ myColor: this.myColor(), opponentRating: message.hostRating, rated: message.rated, draw: 'none', rematch: 'none', reaction: null })
         return
       case 'move': {
         const { plies, turn } = this.model.get()
@@ -570,6 +586,9 @@ export class OnlineSession {
         if (isHost && this.state.rematch === 'sent') this.startRematch()
         else if (this.state.rematch !== 'sent')
           this.update({ rematch: 'received' })
+        return
+      case 'reaction':
+        this.update({ reaction: { id: message.id, color: otherColor(this.state.myColor), sequence: ++this.reactionSequence } })
         return
       case 'full':
         if (!isHost)

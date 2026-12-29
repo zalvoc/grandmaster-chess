@@ -18,7 +18,7 @@ import { playMoveSound } from '@/lib/sounds'
 import { useSettings } from '@/lib/settings'
 import { localizeSan, tr } from '@/lib/i18n'
 
-export type PlayerInfo = { name: string; note?: string }
+export type PlayerInfo = { name: string; note?: string; reaction?: string }
 
 /** The board with its evaluation bar and both players, showing one position. */
 export function BoardStage({
