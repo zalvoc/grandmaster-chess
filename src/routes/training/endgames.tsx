@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, Lightbulb, RotateCcw, Trophy } from 'lucide-react'
 import { Chess } from 'chess.js'
@@ -38,6 +38,7 @@ function EndgameDrillsPage() {
   const text = (value: string) => tr(language, value)
   const [drillId, setDrillId] = useState(ENDGAME_DRILLS[0].id)
   const drill = ENDGAME_DRILLS.find((item) => item.id === drillId) ?? ENDGAME_DRILLS[0]
+  const [renderedDrillId, setRenderedDrillId] = useState(drill.id)
   const [fen, setFen] = useState(drill.fen)
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState(false)
@@ -58,8 +59,9 @@ function EndgameDrillsPage() {
     tone: 'better',
   }] : [], [hint, hintMove])
 
-  useEffect(() => {
-    requestId.current += 1
+  // Reset the local drill session when its identity changes, before painting the next position.
+  if (renderedDrillId !== drill.id) {
+    setRenderedDrillId(drill.id)
     setFen(drill.fen)
     setBusy(false)
     setHint(false)
@@ -67,7 +69,12 @@ function EndgameDrillsPage() {
     setFeedback('')
     setOutcome(null)
     setEngineError(false)
-  }, [drill.fen])
+  }
+
+  const selectDrill = (nextId: string) => {
+    if (nextId !== drillId) requestId.current += 1
+    setDrillId(nextId)
+  }
 
   const reset = () => {
     requestId.current += 1
@@ -180,7 +187,7 @@ function EndgameDrillsPage() {
             <section className="glass rounded-2xl p-4">
               <label className="block space-y-2">
                 <span className="text-sm font-bold">{text('Choose an endgame')}</span>
-                <select value={drillId} onChange={(event) => setDrillId(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground">
+                <select value={drillId} onChange={(event) => selectDrill(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground">
                   {ENDGAME_DRILLS.map((item) => <option key={item.id} value={item.id}>{text(item.title)}</option>)}
                 </select>
               </label>
@@ -201,7 +208,7 @@ function EndgameDrillsPage() {
               <h3 className="mb-3 text-sm font-bold">{text('Endgame catalogue')} · {completed.length}/{ENDGAME_DRILLS.length}</h3>
               <div className="max-h-80 space-y-1 overflow-y-auto pr-1">
                 {ENDGAME_DRILLS.map((item, index) => (
-                  <button key={item.id} type="button" onClick={() => setDrillId(item.id)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${item.id === drillId ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground'}`}>
+                  <button key={item.id} type="button" onClick={() => selectDrill(item.id)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${item.id === drillId ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground'}`}>
                     <span className="font-mono opacity-60">{String(index + 1).padStart(2, '0')}</span>
                     <span className="min-w-0 flex-1 truncate font-semibold">{text(item.title)}</span>
                     {completed.includes(item.id) && <span aria-label={text('Completed')} className="text-primary">✓</span>}
