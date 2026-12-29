@@ -51,13 +51,13 @@ function PrivacyPage() {
             <h2 className="text-lg font-bold">{ru ? 'Что хранится в браузере' : 'What is stored in your browser'}</h2>
             <p className="mt-2 text-muted-foreground">
               {ru
-                ? 'Сейчас в приложении нет регистрации, паролей и облачных аккаунтов. Настройки, язык, никнейм, рейтинги ELO и задач, статистика, история партий (до 50 записей), достижения, прогресс обучения, сохранённые ошибки и черновики партий хранятся локально в браузере.'
-                : 'The app currently has no registration, passwords or cloud accounts. Settings, language, nickname, ELO and puzzle ratings, statistics, game history (up to 50 records), achievements, training progress, saved mistakes and unfinished game drafts are stored locally in your browser.'}
+                ? 'Настройки, язык, история партий (до 50 записей), прогресс обучения, сохранённые ошибки и черновики партий хранятся локально в браузере. Если вы создаёте аккаунт, адрес электронной почты и пароль обрабатываются Supabase Auth; пароль не хранится приложением. Рейтинги ELO, статистика профиля и достижения синхронизируются с Supabase и привязаны к вашему аккаунту.'
+                : 'Settings, language, game history (up to 50 records), training progress, saved mistakes and unfinished game drafts are stored locally in your browser. If you create an account, Supabase Auth processes your email address and password; the app does not store your password. ELO ratings, profile statistics and achievements sync to Supabase and are associated with your account.'}
             </p>
             <p className="mt-2 text-muted-foreground">
               {ru
-                ? 'Долгосрочные данные сохраняются в LocalStorage, а состояние онлайн-комнаты — в SessionStorage. Данные не синхронизируются между устройствами. Очистка данных сайта в настройках браузера удалит локальные записи.'
-                : 'Long-lived data uses LocalStorage; online room/session state uses SessionStorage. Data is not synchronized across devices. Clearing this site’s browser data removes the local records.'}
+                ? 'Долгосрочные данные сохраняются в LocalStorage, а состояние онлайн-комнаты — в SessionStorage. Облачные данные профиля синхронизируются после входа. Очистка данных сайта в настройках браузера удалит локальные записи, но не удалит облачный профиль.'
+                : 'Long-lived data uses LocalStorage; online room/session state uses SessionStorage. Cloud profile data syncs after sign-in. Clearing this site’s browser data removes local records but does not delete the cloud profile.'}
             </p>
           </section>
 
@@ -97,8 +97,8 @@ function PrivacyPage() {
             <h2 className="text-lg font-bold">{ru ? 'Как удалить локальные данные' : 'How to remove local data'}</h2>
             <p className="mt-2 text-muted-foreground">
               {ru
-                ? 'Откройте настройки сайта в браузере и очистите данные Grandmaster Analyzer (Site data / Cookies and site data). Это удалит сохранённый профиль, настройки, историю и прогресс на этом устройстве. Серверного аккаунта для удаления сейчас нет.'
-                : 'Open this site’s browser settings and clear Grandmaster Analyzer site data (Site data / Cookies and site data). This removes the saved profile, settings, history and progress from this device. There is currently no server account to delete.'}
+                ? 'Откройте настройки сайта в браузере и очистите данные Grandmaster Analyzer (Site data / Cookies and site data). Это удалит сохранённый профиль, настройки, историю и прогресс на этом устройстве. Облачный профиль можно удалить через поддержку проекта; перед публичным запуском будет добавлена самостоятельная процедура удаления аккаунта.'
+                : 'Open this site’s browser settings and clear Grandmaster Analyzer site data (Site data / Cookies and site data). This removes the saved profile, settings, history and progress from this device. Cloud profile deletion is available through project support; a self-service account deletion process will be added before public launch.'}
             </p>
           </section>
         </div>
