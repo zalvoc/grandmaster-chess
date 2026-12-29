@@ -57,13 +57,16 @@ function PuzzlesPage() {
     playedSan: item.playedSan,
     gameId: item.gameId,
   })), [mistakes, profile.puzzleRating, language])
-  const classicPuzzles = useMemo(() => {
+  const classicPuzzles = useMemo<TrainingPuzzle[]>(() => {
     const target = profile.puzzleRating
     const ranked = [...CLASSIC_PUZZLES].sort((a, b) =>
       Math.abs(a.rating - target) - Math.abs(b.rating - target),
     )
     const inRange = ranked.filter((item) => item.rating >= target - 250 && item.rating <= target + 200)
-    return inRange.length ? inRange : ranked.slice(0, Math.min(8, ranked.length))
+    return (inRange.length ? inRange : ranked.slice(0, Math.min(8, ranked.length))).map((item) => ({
+      ...item,
+      source: 'classic' as const,
+    }))
   }, [profile.puzzleRating])
   const list = tab === 'classic' ? classicPuzzles : mistakeItems
   const [cursor, setCursor] = useState(0)
