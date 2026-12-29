@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Settings, Volume2, VolumeX, UserRound, Trophy, BookOpen } from 'lucide-react'
+import { Settings, Volume2, VolumeX, UserRound, Trophy, BookOpen, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -138,6 +138,9 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
       </Link>
       <div className="ml-auto flex items-center gap-1">
         {children}
+        <Button variant="ghost" size="icon" asChild title={text('Privacy')} aria-label={text('Privacy')}>
+          <Link to="/privacy"><ShieldCheck className="size-4" /></Link>
+        </Button>
         <Dialog open={profileOpen} onOpenChange={(open) => {
           setProfileOpen(open)
           if (open) setNicknameDraft(settings.name || profile.nickname)

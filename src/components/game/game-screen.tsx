@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FlipVertical2, Gauge } from 'lucide-react'
 import { toast } from 'sonner'
@@ -94,7 +94,7 @@ export function GameScreen({
 }) {
   const { plies, result, id } = game
   const { liveEval, language } = useSettings()
-  const text = (value: string) => tr(language, value)
+  const text = useCallback((value: string) => tr(language, value), [language])
   const clockSnapshot = useSyncExternalStore(
     clock?.subscribe ?? noClockSubscribe,
     clock?.get ?? noClockSnapshot,
@@ -120,9 +120,12 @@ export function GameScreen({
     if (result) clock?.pause()
   }, [clock, result])
   const [flipped, setFlipped] = useState(false)
-  const [queuedPremove, setQueuedPremove] = useState<string | null>(null)
+  const [premove, setPremove] = useState<{ gameId: string; uci: string } | null>(null)
+  const queuedPremove = !result && premove?.gameId === id ? premove.uci : null
   const onMoveRef = useRef(onMove)
-  onMoveRef.current = onMove
+  useEffect(() => {
+    onMoveRef.current = onMove
+  }, [onMove])
   // Looking back is tied to the current length, so a new move returns to the game.
   const [browse, setBrowse] = useState({ view: 0, length: -1 })
   const view = browse.length === plies.length ? browse.view : plies.length
@@ -139,19 +142,21 @@ export function GameScreen({
 
   const premovesEnabled = (mode === 'bot' || mode === 'online') && userColor !== null
   useEffect(() => {
-    if (result) {
-      setQueuedPremove(null)
-      return
-    }
     if (!queuedPremove || !canMove || !live || !userColor || game.turn !== userColor) return
     const from = queuedPremove.slice(0, 2) as Square
     const to = queuedPremove.slice(2, 4) as Square
     const candidate = legalMoves(game.fen).get(from)?.find((move) => move.to === to)
-    if (!candidate) { setQueuedPremove(null); return }
+    if (!candidate) {
+      const timer = setTimeout(() => setPremove(null), 0)
+      return () => clearTimeout(timer)
+    }
     const uci = from + to + (candidate.promotion ? 'q' : '')
-    const timer = setTimeout(() => { setQueuedPremove(null); onMoveRef.current(uci) }, 50)
+    const timer = setTimeout(() => {
+      setPremove(null)
+      onMoveRef.current(uci)
+    }, 50)
     return () => clearTimeout(timer)
-  }, [queuedPremove, canMove, live, game.turn, game.fen, userColor, result])
+  }, [queuedPremove, canMove, live, game.turn, game.fen, userColor])
 
   const base = userColor ?? (autoFlip && !result ? game.turn : 'w')
   const orientation = flipped ? (base === 'w' ? 'b' : 'w') : base
@@ -179,7 +184,7 @@ export function GameScreen({
         id: 'storage',
         description: text('The game stays open here but isn’t in your history.'),
       })
-  }, [id, mode, white, black, userColor, result, plies, evals, clockSnapshot.timeControl, rated, ratingOpponent])
+  }, [id, mode, white, black, userColor, result, plies, evals, clockSnapshot.timeControl, rated, ratingOpponent, text])
 
   useEffect(() => {
     if (!result || !userColor || (mode !== 'bot' && mode !== 'online')) return
@@ -225,7 +230,7 @@ export function GameScreen({
   }, [id, result, userColor, progress.complete, mode, plies, verdicts, accuracy, language])
 
   const queuePremove = (uci: string) => {
-    setQueuedPremove(uci)
+    setPremove({ gameId: id, uci })
     if (premovesEnabled) {
       showAchievementToasts(addAchievementProgress('premovesUsed', `${id}:${plies.length}:${uci}`), language)
     }

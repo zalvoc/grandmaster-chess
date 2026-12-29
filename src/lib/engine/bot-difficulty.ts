@@ -35,7 +35,7 @@ export const BOT_DIFFICULTY_OPTIONS = [
 export type BotDifficultyOption = (typeof BOT_DIFFICULTY_OPTIONS)[number]
 
 export function nearestBotDifficultyLevel(level: number): number {
-  return BOT_DIFFICULTY_OPTIONS.reduce((closest, option) =>
+  return BOT_DIFFICULTY_OPTIONS.reduce<number>((closest, option) =>
     Math.abs(option.level - level) < Math.abs(closest - level)
       ? option.level
       : closest,
