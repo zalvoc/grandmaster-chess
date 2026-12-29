@@ -15,7 +15,7 @@ const url = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '')
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const cloudAccountConfigured = Boolean(url && anonKey)
 
-function headers(token?: string): HeadersInit {
+function headers(token?: string): Record<string, string> {
   return {
     apikey: anonKey ?? '',
     'Content-Type': 'application/json',
@@ -121,8 +121,8 @@ export function useCloudAccount() {
 }
 
 export type CloudProfileSnapshot = {
-  profile: Record<string, unknown>
-  achievements: Record<string, unknown>
+  profile: object
+  achievements: object
 }
 
 export async function readCloudProfile(userId: string, token: string): Promise<CloudProfileSnapshot | null> {
