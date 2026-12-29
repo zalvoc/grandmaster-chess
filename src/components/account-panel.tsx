@@ -3,7 +3,7 @@ import { Cloud, LogIn, LogOut, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useCloudAccount, readCloudProfile, writeCloudProfile } from '@/lib/cloud-account'
-import { updatePlayerProfile, usePlayerProfile } from '@/lib/player-profile'
+import { updatePlayerProfile, usePlayerProfile, type PlayerProfile } from '@/lib/player-profile'
 import { replaceAchievementState, useAchievements } from '@/lib/achievements'
 
 export function AccountPanel({ language }: { language: 'ru' | 'en' }) {
@@ -15,20 +15,24 @@ export function AccountPanel({ language }: { language: 'ru' | 'en' }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [readyForSync, setReadyForSync] = useState(false)
 
   useEffect(() => {
-    if (!account.user || !account.accessToken) return
+    if (!account.user || !account.accessToken) { setReadyForSync(false); return }
     let active = true
+    setReadyForSync(false)
     const sync = async () => {
       try {
         const remote = await readCloudProfile(account.user!.id, account.accessToken!)
         if (remote && active) {
-          updatePlayerProfile(remote.profile)
+          updatePlayerProfile(remote.profile as Partial<PlayerProfile>)
           replaceAchievementState(remote.achievements)
         } else if (active) {
           await writeCloudProfile(account.user!.id, account.accessToken!, profile.nickname, { profile, achievements })
         }
+        if (active) setReadyForSync(true)
       } catch (error) {
+        if (active) setReadyForSync(true)
         if (active) setMessage(error instanceof Error ? error.message : 'Cloud sync failed')
       }
     }
@@ -39,13 +43,13 @@ export function AccountPanel({ language }: { language: 'ru' | 'en' }) {
   }, [account.user?.id, account.accessToken])
 
   useEffect(() => {
-    if (!account.user || !account.accessToken) return
+    if (!account.user || !account.accessToken || !readyForSync) return
     const timeout = window.setTimeout(() => {
       void writeCloudProfile(account.user!.id, account.accessToken!, profile.nickname, { profile, achievements })
         .catch((error: unknown) => setMessage(error instanceof Error ? error.message : 'Cloud sync failed'))
     }, 700)
     return () => window.clearTimeout(timeout)
-  }, [account.user, account.accessToken, profile, achievements])
+  }, [account.user, account.accessToken, profile, achievements, readyForSync])
 
   const submit = async (mode: 'login' | 'register') => {
     setBusy(true)
