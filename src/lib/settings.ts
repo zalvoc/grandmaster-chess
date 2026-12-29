@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { persistentStore } from './store'
 
 const settingsSchema = z.object({
+  language: z.enum(['ru', 'en']).catch('ru'),
   sound: z.boolean().catch(true),
   /** Evaluation bar and move badges while a game is still being played. */
   liveEval: z.boolean().catch(true),
