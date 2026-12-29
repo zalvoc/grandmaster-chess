@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, Lightbulb, Puzzle, Trash2 } from 'lucide-react'
 import { Chess } from 'chess.js'
@@ -77,15 +77,18 @@ function PuzzlesPage() {
   const [feedback, setFeedback] = useState('')
   const [wrongCounted, setWrongCounted] = useState(false)
 
-  // Reset the board when the selected problem changes, including tab changes.
-  const activeId = puzzle?.id
-  useEffect(() => {
+  // Adjust this component's session state when the selected puzzle changes.
+  // React retries this render before painting, so the previous puzzle is never shown under the new title.
+  const activePuzzleKey = `${tab}:${puzzle?.id ?? 'empty'}:${puzzle?.fen ?? ''}`
+  const [renderedPuzzleKey, setRenderedPuzzleKey] = useState(activePuzzleKey)
+  if (renderedPuzzleKey !== activePuzzleKey) {
+    setRenderedPuzzleKey(activePuzzleKey)
     setFen(puzzle?.fen ?? '')
     setSolved(false)
     setHint(false)
     setFeedback('')
     setWrongCounted(false)
-  }, [activeId, puzzle?.fen])
+  }
 
   const position = useMemo(() => fen ? new Chess(fen) : null, [fen])
   const pieces = useMemo(() => position ? piecesFromFen(fen) : [], [position, fen])
