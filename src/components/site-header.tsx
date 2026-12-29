@@ -21,13 +21,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
 import { Progress } from '@/components/ui/progress'
-import { ACHIEVEMENTS, achievementProgress, useAchievements } from '@/lib/achievements'
+import { ACHIEVEMENTS, achievementProgress, replaceAchievementState, useAchievements } from '@/lib/achievements'
 import { useHistory } from '@/lib/history'
 import { identifyOpening } from '@/lib/chess/openings'
 import { replay } from '@/lib/chess/game'
 import { AccountPanel } from '@/components/account-panel'
 import { readCloudProfile, useCloudAccount, writeCloudProfile } from '@/lib/cloud-account'
-import { replaceAchievementState } from '@/lib/achievements'
 import type { PlayerProfile } from '@/lib/player-profile'
 
 const boardThemes = [
@@ -106,7 +105,7 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   const achievementState = useAchievements()
   const games = useHistory()
   const cloudAccount = useCloudAccount()
-  const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null)
+  const [cloudReadySessionKey, setCloudReadySessionKey] = useState<string | null>(null)
   const currentRating = profile.ratings.blitz
   const displayName = settings.name || profile.nickname || (language === 'ru' ? 'Игрок' : 'Player')
   const text = (value: string) => tr(language, value)
@@ -120,13 +119,15 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
         if (remote && active) {
           updatePlayerProfile(remote.profile as Partial<PlayerProfile>)
           replaceAchievementState(remote.achievements)
+          const remoteNickname = (remote.profile as Partial<PlayerProfile>).nickname
+          if (typeof remoteNickname === 'string') updateSettings({ name: remoteNickname })
         } else if (active) {
           await writeCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!, profile.nickname, { profile, achievements: achievementState })
         }
       } catch {
         // Keep local play available when the cloud service is temporarily unavailable.
       } finally {
-        if (active) setCloudReadyUserId(cloudAccount.user!.id)
+        if (active) setCloudReadySessionKey(`${cloudAccount.user!.id}:${cloudAccount.accessToken!}`)
       }
     }
     void load()
@@ -136,12 +137,12 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   }, [cloudAccount.user?.id, cloudAccount.accessToken])
 
   useEffect(() => {
-    if (!cloudAccount.user || !cloudAccount.accessToken || cloudReadyUserId !== cloudAccount.user.id) return
+    if (!cloudAccount.user || !cloudAccount.accessToken || cloudReadySessionKey !== `${cloudAccount.user.id}:${cloudAccount.accessToken}`) return
     const timeout = window.setTimeout(() => {
       void writeCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!, profile.nickname, { profile, achievements: achievementState })
     }, 700)
     return () => window.clearTimeout(timeout)
-  }, [cloudAccount.user, cloudAccount.accessToken, cloudReadyUserId, profile, achievementState])
+  }, [cloudAccount.user, cloudAccount.accessToken, cloudReadySessionKey, profile, achievementState])
   const openingStats = useMemo(() => {
     const groups = new Map<string, { white: { games: number; wins: number }; black: { games: number; wins: number } }>()
     for (const game of games) {
