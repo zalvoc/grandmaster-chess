@@ -1,0 +1,49 @@
+name: Bug report (Beta)
+description: Report a reproducible problem in GRANDMASTER ANALYZER.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping test the beta. **Do not post passwords, personal data, private room codes, invitation links or private PGNs.**
+  - type: input
+    id: route
+    attributes:
+      label: Page or route
+      placeholder: /play/online, /review/..., /training/puzzles
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 132, Safari 18, Firefox 134
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and device
+      placeholder: Windows 11 desktop, iOS 18 iPhone
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include only steps and non-private test data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour and console error (if any)
+    validations:
+      required: true
