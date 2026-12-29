@@ -3,6 +3,7 @@ import type { Color } from '@/lib/chess/types'
 import { GameModel } from '@/lib/game-model'
 import { GameClock } from '@/lib/chess/clock'
 import { getSettings } from '@/lib/settings'
+import { getPeerRatings, getRatingForTimeControl } from '@/lib/player-profile'
 import type { PeerMessage } from './protocol'
 import { parseMessage } from './protocol'
 import type { AgreedResult, Seat } from './room'
@@ -34,6 +35,8 @@ export type OnlineState = {
   error: string | null
   myColor: Color
   opponentName: string | null
+  opponentRating: number | null
+  rated: boolean
   draw: Offer
   rematch: Offer
 }
@@ -83,6 +86,8 @@ export class OnlineSession {
       error: null,
       myColor: this.myColor(),
       opponentName: null,
+      opponentRating: null,
+      rated: this.seat.rated,
       draw: 'none',
       rematch: 'none',
     }
@@ -316,7 +321,8 @@ export class OnlineSession {
       this.send({
         t: 'hello',
         clientId: this.seat.clientId,
-        name: getSettings().name,
+        name: getSettings().name || 'Player',
+        ratings: getPeerRatings(),
       })
     })
     this.listen(connection, run)
@@ -356,7 +362,8 @@ export class OnlineSession {
       this.guestId = message.clientId
       this.lastHeard = Date.now()
       this.listen(connection, run)
-      this.connected(message.name)
+      const opponentRating = message.ratings?.[this.seat.timeControl === 'bullet' ? 'bullet' : this.seat.timeControl === 'blitz' ? 'blitz' : this.seat.timeControl === 'rapid' ? 'rapid' : 'classical'] ?? 800
+      this.connected(message.name, opponentRating)
       this.sendSync()
     }
     connection.on('data', onHello)
@@ -377,7 +384,7 @@ export class OnlineSession {
     })
   }
 
-  private connected(opponentName: string) {
+  private connected(opponentName: string, opponentRating: number | null = this.state.opponentRating) {
     this.hasPlayed = true
     if (
       this.seat.role === 'host' &&
@@ -391,6 +398,8 @@ export class OnlineSession {
       status: 'connected',
       error: null,
       opponentName: opponentName.trim() || null,
+      opponentRating,
+      rated: this.seat.rated,
     })
   }
 
@@ -454,7 +463,9 @@ export class OnlineSession {
       t: 'sync',
       gameId: this.model.get().id,
       hostColor: this.seat.hostColor,
-      hostName: getSettings().name,
+      hostName: getSettings().name || 'Player',
+      hostRating: getRatingForTimeControl(this.seat.timeControl),
+      rated: this.seat.rated,
       moves: this.model.moves,
       result: this.agreedResult(),
       timeControl: this.clock.get().timeControl,
@@ -468,7 +479,8 @@ export class OnlineSession {
       this.send({
         t: 'hello',
         clientId: this.seat.clientId,
-        name: getSettings().name,
+        name: getSettings().name || 'Player',
+        ratings: getPeerRatings(),
       })
   }
 
@@ -492,12 +504,13 @@ export class OnlineSession {
           ...this.seat,
           hostColor: message.hostColor,
           timeControl: message.timeControl,
+          rated: message.rated,
           clock: message.clock,
         }
         this.clock.apply(message.clock)
         this.model.reset(message.moves, message.gameId, message.result)
-        this.connected(message.hostName)
-        this.update({ myColor: this.myColor(), draw: 'none', rematch: 'none' })
+        this.connected(message.hostName, message.hostRating)
+        this.update({ myColor: this.myColor(), opponentRating: message.hostRating, rated: message.rated, draw: 'none', rematch: 'none' })
         return
       case 'move': {
         const { plies, turn } = this.model.get()

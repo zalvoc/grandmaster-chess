@@ -7,6 +7,8 @@ import {
   Clock3,
   History,
   Sparkles,
+  Puzzle,
+  BookOpen,
   Users,
 } from 'lucide-react'
 import { SiteHeader } from '@/components/site-header'
@@ -32,6 +34,8 @@ function HomePage() {
   const navigate = useNavigate()
   const history = useHistory()
   const { language } = useSettings()
+  const [ratedOnline, setRatedOnline] = useState(false)
+  const [ratedBot, setRatedBot] = useState(false)
   const text = (value: string) => tr(language, value)
   const [timeControl, setTimeControl] = useState<TimeControl>('blitz')
   const [selectedBotLevel, setSelectedBotLevel] = useState<number>(
@@ -43,7 +47,7 @@ function HomePage() {
   const createOnlineRoom = () => {
     try {
       const code = createRoomCode()
-      saveSeat(code, createSeat('host', 'w', timeControl))
+      saveSeat(code, createSeat('host', 'w', timeControl, ratedOnline))
       void navigate({ to: '/play/online', search: { room: code } })
     } catch {
       setRoomError(text('Could not create a room. Please try again.'))
@@ -68,7 +72,7 @@ function HomePage() {
     updateSettings({ botLevel: selectedBotLevel })
     void navigate({
       to: '/play/bot',
-      search: { time: timeControl, level: selectedBotLevel },
+      search: { time: timeControl, level: selectedBotLevel, rated: ratedBot },
     })
   }
 
@@ -138,7 +142,11 @@ function HomePage() {
               <p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">
                 {text('Create a private PeerJS room and invite a friend with a code or link.')}
               </p>
-              <Button className="mt-6 h-11 w-full font-bold" onClick={createOnlineRoom}>
+              <label className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 text-sm">
+                <span><span className="block font-semibold">{text('Rated game')}</span><span className="text-xs text-muted-foreground">{text('Rating changes after the game')}</span></span>
+                <input type="checkbox" checked={ratedOnline} onChange={(event) => setRatedOnline(event.target.checked)} className="size-4 accent-primary" />
+              </label>
+              <Button className="mt-4 h-11 w-full font-bold" onClick={createOnlineRoom}>
                 {text('Create online game')} <ArrowRight />
               </Button>
               <div className="my-5 border-t border-white/10" />
@@ -206,6 +214,10 @@ function HomePage() {
                   {text(BOT_DIFFICULTY_OPTIONS.find((option) => option.level === selectedBotLevel)?.description ?? BOT_DIFFICULTY_OPTIONS[1].description)}
                 </p>
               </div>
+              <label className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 text-sm">
+                <span><span className="block font-semibold">{text('Rated game')}</span><span className="text-xs text-muted-foreground">{text('Rating changes after the game')}</span></span>
+                <input type="checkbox" checked={ratedBot} onChange={(event) => setRatedBot(event.target.checked)} className="size-4 accent-primary" />
+              </label>
               <Button variant="secondary" className="mt-3 h-11 w-full font-bold" onClick={startBot}>
                 {text('Play vs Bot')} <ArrowRight />
               </Button>
@@ -232,6 +244,19 @@ function HomePage() {
               </div>
             </article>
           </div>
+        </section>
+
+        <section className="mt-10 grid gap-4 md:grid-cols-2" aria-label={text('Training')}>
+          <Link to="/training/puzzles" className="glass group flex items-center gap-4 rounded-2xl p-5 transition-colors hover:bg-white/[0.055]">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Puzzle className="size-6" /></span>
+            <span className="min-w-0 flex-1"><span className="block font-bold">{text('Puzzles & Tactics')}</span><span className="mt-1 block text-sm text-muted-foreground">{text('Train your puzzle rating and revisit mistakes from your games.')}</span></span>
+            <ArrowRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
+          </Link>
+          <Link to="/training/openings" className="glass group flex items-center gap-4 rounded-2xl p-5 transition-colors hover:bg-white/[0.055]">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><BookOpen className="size-6" /></span>
+            <span className="min-w-0 flex-1"><span className="block font-bold">{text('Opening Trainer')}</span><span className="mt-1 block text-sm text-muted-foreground">{text('Learn the main plans and practice the theory on the board.')}</span></span>
+            <ArrowRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
+          </Link>
         </section>
 
         <section className="mt-12 sm:mt-16" aria-labelledby="history-title">

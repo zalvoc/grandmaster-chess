@@ -12,11 +12,13 @@ import { GameClock, parseTimeControl } from '@/lib/chess/clock'
 import { GameModel, useGame } from '@/lib/game-model'
 import { useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
+import { ratingForBotLevel } from '@/lib/engine/bot-difficulty'
 
 export const Route = createFileRoute('/play/bot')({
   validateSearch: (search: Record<string, unknown>) => ({
     time: parseTimeControl(search.time),
     level: parseBotLevel(search.level),
+    rated: search.rated === true || search.rated === 'true',
   }),
   ssr: false,
   head: () => ({
@@ -39,7 +41,7 @@ function parseBotLevel(value: unknown): number {
 }
 
 function BotGame() {
-  const { time, level: requestedLevel } = Route.useSearch()
+  const { time, level: requestedLevel, rated } = Route.useSearch()
   const [draft, setDraft] = useState(
     () => botDraft.get() ?? newBotDraft(requestedLevel, 'w', time),
   )
@@ -116,6 +118,8 @@ function BotGame() {
         b: userColor === 'b' ? user : bot,
       }}
       userColor={userColor}
+      rated={rated}
+      ratingOpponent={ratingForBotLevel(level)}
       canMove={!botToMove}
       clock={clock}
       onTimeout={(color) => model.timeout(color)}

@@ -49,6 +49,7 @@ const seatSchema = z.object({
   result: agreedResultSchema.nullable(),
   timeControl: timeControlSchema.default('unlimited'),
   clock: clockSnapshotSchema.nullable().default(null),
+  rated: z.boolean().default(false),
 })
 
 export type Seat = z.infer<typeof seatSchema>
@@ -76,6 +77,7 @@ export function createSeat(
   role: Seat['role'],
   hostColor: Color,
   timeControl: TimeControl = 'unlimited',
+  rated = false,
 ): Seat {
   return {
     role,
@@ -86,6 +88,7 @@ export function createSeat(
     result: null,
     timeControl: parseTimeControl(timeControl),
     clock: null,
+    rated,
   }
 }
 

@@ -1,4 +1,5 @@
 import type { Color, PieceSymbol, Square } from 'chess.js'
+import type { TimeControl } from './clock'
 
 export type { Color, PieceSymbol, Square }
 
@@ -64,4 +65,8 @@ export type GameRecord = {
   /** One entry per position, starting position included. */
   evals: (PositionEval | null)[]
   playedAt: string
+  /** Optional for old saved games. */
+  timeControl?: TimeControl
+  rated?: boolean
+  opponentRating?: number
 }

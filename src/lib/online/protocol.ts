@@ -4,14 +4,17 @@ import { agreedResultSchema } from './room'
 
 const color = z.enum(['w', 'b'])
 const name = z.string().max(20)
+const ratings = z.object({ bullet: z.number().int().min(100).max(4000), blitz: z.number().int().min(100).max(4000), rapid: z.number().int().min(100).max(4000), classical: z.number().int().min(100).max(4000) })
 
 const messageSchema = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('hello'), clientId: z.string().max(64), name }),
+  z.object({ t: z.literal('hello'), clientId: z.string().max(64), name, ratings: ratings.optional() }),
   z.object({
     t: z.literal('sync'),
     gameId: z.string().max(64),
     hostColor: color,
     hostName: name,
+    hostRating: z.number().int().min(100).max(4000).default(800),
+    rated: z.boolean().default(false),
     moves: z.array(z.string().max(5)).max(1200),
     result: agreedResultSchema.nullable(),
     timeControl: timeControlSchema,

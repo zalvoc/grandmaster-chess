@@ -40,6 +40,7 @@ import type {
 } from '@/lib/chess/types'
 import { analysis as analysisService } from '@/lib/engine/analysis'
 import { saveGame } from '@/lib/history'
+import { saveMistakePuzzles } from '@/lib/mistake-puzzles'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { MOVE_CLASS_NAMES, localizeSan, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -89,6 +90,27 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
     if (progress.complete && record.evals.some((e) => !e))
       saveGame({ ...record, evals: evals.map((e) => e ?? null) })
   }, [progress.complete, record, evals])
+
+  useEffect(() => {
+    if (!progress.complete || !record.userColor) return
+    const mistakes = plies.flatMap((ply, index) => {
+      const verdict = verdicts[index]
+      const bestMove = evals[index]?.best
+      if (ply.color !== record.userColor || !bestMove || !verdict || (verdict.label !== 'mistake' && verdict.label !== 'blunder')) return []
+      return [{
+        id: `${record.id}:${index}`,
+        gameId: record.id,
+        fen: index === 0 ? START_FEN : plies[index - 1].after,
+        bestMove,
+        playedMove: ply.uci,
+        playedSan: ply.san,
+        color: ply.color,
+        label: verdict.label,
+        createdAt: record.playedAt,
+      }]
+    })
+    saveMistakePuzzles(mistakes)
+  }, [progress.complete, record.id, record.userColor, record.playedAt, plies, verdicts, evals])
 
   const last = plies.length
   const advance = useEffectEvent(() => {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import operaGame from '@/data/opera-game.json'
 import type { GameRecord } from './chess/types'
+import { timeControlSchema } from './chess/clock'
 import { persistentStore } from './store'
 
 const MAX_GAMES = 50
@@ -39,6 +40,9 @@ const recordSchema = z.object({
       .nullable(),
   ),
   playedAt: z.string(),
+  timeControl: timeControlSchema.optional(),
+  rated: z.boolean().optional(),
+  opponentRating: z.number().optional(),
 })
 
 const store = persistentStore<GameRecord[]>('gma:games', [], (raw) =>

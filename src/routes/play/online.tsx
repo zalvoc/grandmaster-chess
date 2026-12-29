@@ -12,6 +12,7 @@ import { parseRoomCode, roomLink } from '@/lib/online/room'
 import { OnlineSession } from '@/lib/online/session'
 import { useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
+import { getRatingForTimeControl } from '@/lib/player-profile'
 import { playNoticeSound } from '@/lib/sounds'
 
 export const Route = createFileRoute('/play/online')({
@@ -47,7 +48,7 @@ function OnlineGame({ code }: { code: string }) {
     return session.stop
   }, [session])
 
-  const { status, error, myColor, opponentName, draw, rematch } = online
+  const { status, error, myColor, opponentName, opponentRating, rated, draw, rematch } = online
   const connected = status === 'connected'
 
   // Someone waiting for a friend has probably switched to another tab.
@@ -108,10 +109,11 @@ function OnlineGame({ code }: { code: string }) {
     )
   }
 
-  const me = { name: name || 'You' }
+  const eloLabel = text('ELO')
+  const me = { name: name || 'You', note: `${getRatingForTimeControl(session.clock.get().timeControl)} ${eloLabel}` }
   const opponent = {
     name: opponentName ?? text('Opponent'),
-    note: connected ? undefined : text('Disconnected'),
+    note: connected ? (opponentRating === null ? undefined : `${opponentRating} ${eloLabel}`) : text('Disconnected'),
   }
 
   return (
@@ -124,6 +126,8 @@ function OnlineGame({ code }: { code: string }) {
         b: myColor === 'b' ? me : opponent,
       }}
       userColor={myColor}
+      rated={rated}
+      ratingOpponent={opponentRating}
       clock={session.clock}
       clockManagedExternally
       onTimeout={session.timeout}

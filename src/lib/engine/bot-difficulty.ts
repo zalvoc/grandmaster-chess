@@ -42,3 +42,14 @@ export function nearestBotDifficultyLevel(level: number): number {
   BOT_DIFFICULTY_OPTIONS[0].level)
 }
 
+
+/** Fixed opponent ratings used for the optional rated bot mode. */
+export function ratingForBotLevel(level: number): number {
+  const match = BOT_DIFFICULTY_OPTIONS.find((option) => option.level === level)
+  if (!match) return 800
+  if (match.level === 0) return 400
+  if (match.level === 2) return 800
+  if (match.level === 3) return 1200
+  if (match.level === 4) return 1600
+  return 2200
+}

@@ -66,6 +66,7 @@ type BoardProps = {
   /** Identifies the position; a half-made selection is dropped when it changes. */
   positionKey: string
   lastMove?: { from: Square; to: Square }
+  hintSquare?: Square | null
   check?: Square | null
   badge?: { square: Square; kind: MoveClass }
   arrows?: BoardArrow[]
@@ -82,6 +83,7 @@ export function Board({
   orientation,
   positionKey,
   lastMove,
+  hintSquare,
   check,
   badge,
   arrows = [],
@@ -278,6 +280,7 @@ export function Board({
             const light = (col + row) % 2 === 0
             const target = targets.find((t) => t.to === square)
             const moved = settings.highlightLastMove && (lastMove?.from === square || lastMove?.to === square)
+            const hinted = hintSquare === square
             return (
               <div
                 key={square}
@@ -296,6 +299,9 @@ export function Board({
                       selected === square ? 'opacity-75' : 'opacity-50',
                     )}
                   />
+                )}
+                {hinted && (
+                  <span className="absolute inset-0 z-[1] bg-amber-300/20 ring-4 ring-inset ring-amber-400/80" />
                 )}
                 {check === square && (
                   <span className="absolute inset-0 bg-[radial-gradient(circle,var(--blunder)_20%,transparent_78%)]" />

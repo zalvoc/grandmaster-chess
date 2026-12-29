@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Settings, Volume2, VolumeX } from 'lucide-react'
+import { Settings, Volume2, VolumeX, UserRound, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,6 +11,12 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { Input } from '@/components/ui/input'
+import {
+  getPlayerTitle,
+  updatePlayerProfile,
+  usePlayerProfile,
+} from '@/lib/player-profile'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
@@ -63,10 +69,33 @@ function Toggle({
   )
 }
 
+function percent(value: number, total: number): number {
+  return total > 0 ? Math.round((value / total) * 100) : 0
+}
+
+function ProfileStat({ label, value }: { label: string; value: string }) {
+  return <div className="min-w-0 rounded-lg border border-white/10 bg-white/[0.025] p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 truncate text-sm font-bold tabular-nums">{value}</p></div>
+}
+
+function RatingSparkline({ values, language }: { values: number[]; language: 'ru' | 'en' }) {
+  const data = values.slice(-20)
+  if (data.length < 2) return <p className="py-5 text-center text-xs text-muted-foreground">{language === 'ru' ? 'Пока недостаточно рейтинговых партий.' : 'Not enough rated games yet.'}</p>
+  const min = Math.min(...data) - 25
+  const max = Math.max(...data) + 25
+  const points = data.map((value, index) => `${(index / (data.length - 1)) * 100},${30 - ((value - min) / Math.max(1, max - min)) * 26}`).join(' ')
+  return <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="h-20 w-full overflow-visible" role="img" aria-label="Rating history"><polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" className="text-primary" strokeLinecap="round" strokeLinejoin="round" /><circle cx={100} cy={30 - ((data[data.length - 1] - min) / Math.max(1, max - min)) * 26} r="2" fill="currentColor" className="text-primary" /></svg>
+}
+
 export function SiteHeader({ children }: { children?: React.ReactNode }) {
   const settings = useSettings()
   const { sound, language, boardTheme, pieceStyle } = settings
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [nicknameDraft, setNicknameDraft] = useState(settings.name)
+  const [ratingCategory, setRatingCategory] = useState<'bullet' | 'blitz' | 'rapid' | 'classical'>('blitz')
+  const profile = usePlayerProfile()
+  const currentRating = profile.ratings.blitz
+  const displayName = settings.name || profile.nickname || (language === 'ru' ? 'Игрок' : 'Player')
   const text = (value: string) => tr(language, value)
 
   return (
@@ -82,6 +111,55 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
       </Link>
       <div className="ml-auto flex items-center gap-1">
         {children}
+        <Dialog open={profileOpen} onOpenChange={(open) => {
+          setProfileOpen(open)
+          if (open) setNicknameDraft(settings.name || profile.nickname)
+        }}>
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="sm" className="h-9 max-w-36 gap-1.5 px-2 sm:max-w-52" aria-label={text('Player profile')}>
+              <UserRound className="size-4 shrink-0" />
+              <span className="min-w-0 text-left"><span className="block truncate text-xs font-semibold">{displayName}</span><span className="block truncate text-[0.6rem] text-muted-foreground">{getPlayerTitle(currentRating, language)}</span><span className="block text-[0.65rem] font-mono text-primary">{text('Blitz')} · {currentRating} {text('ELO')}</span></span>
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[88dvh] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-primary" /> {text('Player profile')}</DialogTitle>
+              <DialogDescription>{text('Your ratings and training statistics are stored in this browser.')}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input value={nicknameDraft} maxLength={20} onChange={(event) => setNicknameDraft(event.target.value)} placeholder={text('Enter your nickname')} aria-label={text('Nickname')} />
+                <Button onClick={() => {
+                  const nickname = nicknameDraft.trim().slice(0, 20)
+                  updatePlayerProfile({ nickname })
+                  updateSettings({ name: nickname })
+                  setProfileOpen(false)
+                }}>{text('Save profile')}</Button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {(['bullet', 'blitz', 'rapid', 'classical'] as const).map((category) => (
+                  <button key={category} type="button" onClick={() => setRatingCategory(category)} aria-pressed={ratingCategory === category} className={`rounded-xl border p-3 text-left ${ratingCategory === category ? 'border-primary bg-primary/10' : 'border-white/10 bg-white/[0.025]'}`}>
+                    <span className="block text-xs text-muted-foreground">{text(category === 'classical' ? 'Classical' : category[0].toUpperCase() + category.slice(1))}</span>
+                    <span className="mt-1 block font-mono text-xl font-bold">{profile.ratings[category]}</span>
+                    <span className="text-[0.65rem] text-muted-foreground">{text('ELO')}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+                <div className="mb-3 flex items-center justify-between gap-2"><div><p className="text-sm font-bold">{getPlayerTitle(profile.ratings[ratingCategory], language)}</p><p className="text-xs text-muted-foreground">{text('Rating progress · last 20 games')}</p></div><strong className="font-mono text-2xl">{profile.ratings[ratingCategory]}</strong></div>
+                <RatingSparkline values={profile.ratingHistory[ratingCategory].map((point) => point.rating)} language={language} />
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <ProfileStat label={text('Total games')} value={String(profile.totalGames)} />
+                <ProfileStat label={text('Win / draw / loss')} value={`${percent(profile.wins, profile.totalGames)}% / ${percent(profile.draws, profile.totalGames)}% / ${percent(profile.losses, profile.totalGames)}%`} />
+                <ProfileStat label={text('Best win')} value={profile.bestWin || '—'} />
+                <ProfileStat label={text('Peak ELO')} value={String(profile.maxRating)} />
+                <ProfileStat label={text('Daily Streak')} value={`${profile.dailyStreak} ${text('days')}`} />
+                <ProfileStat label={text('Puzzle ELO')} value={String(profile.puzzleRating)} />
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
         <div className="flex items-center rounded-lg border border-white/10 bg-white/[0.035] p-0.5" aria-label={text('Language')}>
           {(['ru', 'en'] as const).map((lang) => (
             <button

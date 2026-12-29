@@ -17,6 +17,7 @@ import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { MOVE_CLASS_NAMES, localizeSan, tr } from '@/lib/i18n'
 import { playGameEndSound } from '@/lib/sounds'
+import { applyRatedResult, recordGameStats } from '@/lib/player-profile'
 import { BoardStage } from './board-stage'
 import type { PlayerInfo } from './board-stage'
 import { EngineNotice } from './engine-notice'
@@ -61,6 +62,8 @@ export function GameScreen({
   onTimeout,
   onAddTime,
   clockManagedExternally = false,
+  rated = false,
+  ratingOpponent,
   notice,
   actions,
   resultActions,
@@ -78,6 +81,8 @@ export function GameScreen({
   onTimeout?: (color: Color) => void
   onAddTime?: (color: Color) => void
   clockManagedExternally?: boolean
+  rated?: boolean
+  ratingOpponent?: number | null
   /** Connection trouble, draw offers and the like. */
   notice?: React.ReactNode
   /** Buttons shown while the game is running. */
@@ -144,13 +149,37 @@ export function GameScreen({
       moves: plies.map((p) => p.uci),
       evals: evals.map((e) => e ?? null),
       playedAt: new Date().toISOString(),
+      timeControl: clockSnapshot.timeControl,
+      rated,
+      opponentRating: ratingOpponent ?? undefined,
     })
     if (!saved)
       toast.error(text('This browser’s storage is full or blocked.'), {
         id: 'storage',
         description: text('The game stays open here but isn’t in your history.'),
       })
-  }, [id, mode, white, black, userColor, result, plies, evals])
+  }, [id, mode, white, black, userColor, result, plies, evals, clockSnapshot.timeControl, rated, ratingOpponent])
+
+  useEffect(() => {
+    if (!result || !userColor || (mode !== 'bot' && mode !== 'online')) return
+    const outcome = result.winner === null ? 'draw' : result.winner === userColor ? 'win' : 'loss'
+    const opponentColor = userColor === 'w' ? 'b' : 'w'
+    recordGameStats(id, outcome, players[opponentColor].name, ratingOpponent ?? 0)
+    if (rated && typeof ratingOpponent === 'number') {
+      const score: 0 | 0.5 | 1 = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0
+      const change = applyRatedResult(id, clockSnapshot.timeControl, score, ratingOpponent)
+      if (change && change.delta !== 0) {
+        const sign = change.delta > 0 ? '+' : ''
+        toast.success(`${sign}${change.delta} ELO`, {
+          description: language === 'ru'
+            ? `Рейтинг ${change.before} → ${change.after}`
+            : `Rating ${change.before} → ${change.after}`,
+        })
+      } else if (change) {
+        toast(`${language === 'ru' ? 'Рейтинг не изменился' : 'Rating unchanged'} · ${change.after} ELO`)
+      }
+    }
+  }, [id, result, userColor, mode, players, rated, ratingOpponent, clockSnapshot.timeControl, language])
 
   const endedGame = useRef(result ? id : null)
   useEffect(() => {
