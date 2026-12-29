@@ -25,6 +25,7 @@ import { ACHIEVEMENTS, achievementProgress, useAchievements } from '@/lib/achiev
 import { useHistory } from '@/lib/history'
 import { identifyOpening } from '@/lib/chess/openings'
 import { replay } from '@/lib/chess/game'
+import { AccountPanel } from '@/components/account-panel'
 
 const boardThemes = [
   { value: 'classic', label: 'Classic green · Chess.com', colors: ['#eeeed2', '#769656'] },
@@ -155,6 +156,7 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-primary" /> {text('Player profile')}</DialogTitle>
               <DialogDescription>{text('Your ratings and training statistics are stored in this browser.')}</DialogDescription>
+            <AccountPanel language={language} />
             </DialogHeader>
             <Tabs defaultValue="overview" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
