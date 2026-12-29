@@ -13,8 +13,29 @@ const PING_EVERY = 3_000
 /** Silence longer than this counts as a lost connection. */
 const SILENCE_LIMIT = 15_000
 const CONNECT_TIMEOUT = 12_000
-const RETRY_DELAY = 3_000
-const MAX_JOIN_ATTEMPTS = 5
+const RETRY_DELAY = 2_000
+const MAX_RETRIES = 3 // Retries after the initial connection attempt.
+
+/** Public STUN endpoints help WebRTC discover direct routes across NATs. */
+const PEER_OPTIONS = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:global.stun.twilio.com:3478' },
+      // PeerJS's public TURN relays provide a fallback for restrictive NATs.
+      {
+        urls: [
+          'turn:eu-0.turn.peerjs.com:3478',
+          'turn:us-0.turn.peerjs.com:3478',
+        ],
+        username: 'peerjs',
+        credential: 'peerjsp',
+      },
+    ] satisfies RTCIceServer[],
+    sdpSemantics: 'unified-plan' as const,
+  },
+}
 
 export type OnlineStatus =
   /** Reaching the matchmaking service. */
@@ -63,7 +84,7 @@ export class OnlineSession {
   private connection: DataConnection | null = null
   private guestId: string | null = null
   private lastHeard = 0
-  private joinAttempts = 0
+  private retryAttempts = 0
   private hasPlayed = false
   private heartbeat: ReturnType<typeof setInterval> | undefined
   private clockPulse: ReturnType<typeof setInterval> | undefined
@@ -110,7 +131,7 @@ export class OnlineSession {
 
   start = () => {
     this.stop()
-    this.joinAttempts = 0
+    this.retryAttempts = 0
     this.persist()
     this.update({ status: 'starting', error: null })
     void this.openPeer(this.run)
@@ -124,6 +145,8 @@ export class OnlineSession {
     clearInterval(this.clockPulse)
     clearTimeout(this.retryTimer)
     clearTimeout(this.connectTimer)
+    this.retryTimer = undefined
+    this.connectTimer = undefined
     this.connection = null
     this.peer?.destroy()
     this.peer = null
@@ -244,9 +267,27 @@ export class OnlineSession {
     this.update({ status: 'failed', error })
   }
 
-  private retry(run: number, action: () => void) {
-    clearTimeout(this.retryTimer)
+  private retry(
+    run: number,
+    action: () => void,
+    failureMessage = 'Could not reconnect after 3 attempts. Select Reconnect to try again.',
+  ) {
+    if (run !== this.run || this.retryTimer) return
+    if (this.retryAttempts >= MAX_RETRIES) {
+      // A lost signalling socket does not necessarily mean the direct data
+      // channel is gone. Keep an already-live game usable in that case.
+      if (this.connection?.open) return
+      this.fail(failureMessage)
+      return
+    }
+
+    this.retryAttempts += 1
+    this.update({
+      status: this.connection?.open ? 'connected' : 'reconnecting',
+      error: null,
+    })
     this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined
       if (run === this.run) action()
     }, RETRY_DELAY)
   }
@@ -258,18 +299,38 @@ export class OnlineSession {
     if (run !== this.run) return
     this.peer?.destroy()
     const peer =
-      this.seat.role === 'host' ? new Peer(hostPeerId(this.code)) : new Peer()
+      this.seat.role === 'host'
+        ? new Peer(hostPeerId(this.code), PEER_OPTIONS)
+        : new Peer(PEER_OPTIONS)
     this.peer = peer
     const live = () => run === this.run && peer === this.peer
 
+    // A signalling connection can stall without emitting an error. Bound it
+    // so the normal retry policy can recover instead of leaving a spinner up.
+    clearTimeout(this.connectTimer)
+    this.connectTimer = setTimeout(() => {
+      if (!live()) return
+      peer.destroy()
+      this.connectTimer = undefined
+      this.retry(run, () => void this.openPeer(run))
+    }, CONNECT_TIMEOUT)
+
     peer.on('open', () => {
-      if (!live() || this.connection?.open) return
+      if (!live()) return
+      clearTimeout(this.connectTimer)
+      this.connectTimer = undefined
+      if (this.connection?.open) {
+        this.connected(this.state.opponentName ?? 'Opponent', this.state.opponentRating)
+        return
+      }
       if (this.seat.role === 'guest') this.dial(run)
-      else
+      else {
+        this.retryAttempts = 0
         this.update({
           status: this.hasPlayed ? 'reconnecting' : 'waiting',
           error: null,
         })
+      }
     })
 
     peer.on('connection', (connection) => {
@@ -280,12 +341,23 @@ export class OnlineSession {
     peer.on('disconnected', () => {
       if (live() && !peer.destroyed)
         this.retry(run, () => {
-          if (live() && !peer.destroyed && peer.disconnected) peer.reconnect()
+          if (!live() || peer.destroyed || !peer.disconnected) return
+          peer.reconnect()
+          clearTimeout(this.connectTimer)
+          const reconnectTimer = setTimeout(() => {
+            if (!live() || this.connectTimer !== reconnectTimer) return
+            peer.destroy()
+            this.connectTimer = undefined
+            this.retry(run, () => void this.openPeer(run))
+          }, CONNECT_TIMEOUT)
+          this.connectTimer = reconnectTimer
         })
     })
 
     peer.on('error', (error) => {
       if (!live()) return
+      clearTimeout(this.connectTimer)
+      this.connectTimer = undefined
       switch (error.type) {
         case 'browser-incompatible':
           this.fail('This browser doesn’t support peer-to-peer games.')
@@ -293,7 +365,7 @@ export class OnlineSession {
         case 'peer-unavailable':
           this.joinFailed(
             run,
-            `No open game was found for ${this.code}. Check the code, and ask your friend to keep their game page open.`,
+            'No open game was found for this room. Ask your friend to keep their game page open.',
           )
           return
         case 'unavailable-id':
@@ -301,12 +373,18 @@ export class OnlineSession {
           this.retry(run, () => void this.openPeer(run))
           return
         case 'webrtc':
+          if (!this.connection?.open)
+            this.retry(
+              run,
+              () => {
+                if (this.peer?.open) this.dial(run)
+                else void this.openPeer(run)
+              },
+              'A direct WebRTC connection could not be established. Check your network or VPN.',
+            )
           return
         default:
           if (this.connection?.open) return
-          this.update({
-            error: 'The matchmaking service isn’t responding. Trying again…',
-          })
           this.retry(run, () => void this.openPeer(run))
       }
     })
@@ -322,16 +400,18 @@ export class OnlineSession {
     clearTimeout(this.connectTimer)
     this.connectTimer = setTimeout(() => {
       if (run !== this.run || connection.open) return
+      this.connectTimer = undefined
       connection.close()
       this.joinFailed(
         run,
-        'Your friend’s game was found, but a direct connection couldn’t be made. A strict firewall or VPN on either side can block it; try another network.',
+        'Your friend’s game was found, but a direct connection could not be made. A firewall or VPN may be blocking WebRTC.',
       )
     }, CONNECT_TIMEOUT)
 
     connection.on('open', () => {
       if (run !== this.run) return
       clearTimeout(this.connectTimer)
+      this.connectTimer = undefined
       this.connection = connection
       this.lastHeard = Date.now()
       this.send({
@@ -346,16 +426,15 @@ export class OnlineSession {
 
   private joinFailed(run: number, error: string) {
     clearTimeout(this.connectTimer)
-    this.joinAttempts++
-    // Mid-game the host is probably refreshing, so keep trying for as long as it takes.
-    if (!this.hasPlayed && this.joinAttempts >= MAX_JOIN_ATTEMPTS) {
-      this.fail(error)
-      return
-    }
-    this.retry(run, () => {
-      if (this.peer?.open) this.dial(run)
-      else void this.openPeer(run)
-    })
+    this.connectTimer = undefined
+    this.retry(
+      run,
+      () => {
+        if (this.peer?.open) this.dial(run)
+        else void this.openPeer(run)
+      },
+      error,
+    )
   }
 
   private receiveGuest(connection: DataConnection, run: number) {
@@ -409,7 +488,7 @@ export class OnlineSession {
       !this.clock.get().flagged
     )
       this.clock.start(this.model.get().turn)
-    this.joinAttempts = 0
+    this.retryAttempts = 0
     this.update({
       status: 'connected',
       error: null,
@@ -451,6 +530,7 @@ export class OnlineSession {
 
   private connectionLost() {
     this.connection = null
+    this.retryAttempts = 0
     this.update({ status: 'reconnecting', draw: 'none', rematch: 'none' })
     if (this.seat.role !== 'guest') return
     const run = this.run

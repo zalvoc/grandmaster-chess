@@ -9,7 +9,7 @@ import { MessageCard } from '@/components/game/message-card'
 import { Button } from '@/components/ui/button'
 import { useGame } from '@/lib/game-model'
 import { parseRoomCode, roomLink } from '@/lib/online/room'
-import { OnlineSession } from '@/lib/online/session'
+import { OnlineSession, type OnlineStatus } from '@/lib/online/session'
 import { useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
 import { getRatingForTimeControl } from '@/lib/player-profile'
@@ -75,11 +75,11 @@ function OnlineGame({ code }: { code: string }) {
       return (
         <MessageCard title={text('Couldn’t join this game')}>
           <p role="alert" className="text-sm text-muted-foreground">
-            {error}
+            {error ? text(error) : text('Connection interrupted.')}
           </p>
           <div className="flex gap-2">
             <Button className="h-11 flex-1 font-bold" onClick={session.start}>
-              {text('Try again')}
+              {text('Reconnect')}
             </Button>
             <Button asChild variant="secondary" className="h-11 flex-1">
               <Link to="/">{text('Home')}</Link>
@@ -91,23 +91,34 @@ function OnlineGame({ code }: { code: string }) {
       return (
         <InviteCard
           code={code}
+          status={status}
+          onReconnect={session.start}
           ready={status === 'waiting'}
           playsWhite={myColor === 'w'}
           error={error}
           language={language}
         />
       )
+    const connectionStatus =
+      status === 'starting'
+        ? text('Connecting to the server…')
+        : status === 'joining'
+          ? text('Searching for your friend…')
+          : text('Reconnecting…')
+
     return (
       <MessageCard title={`${language === 'ru' ? 'Подключение к партии' : 'Joining game'} ${code}`}>
         <p
           role="status"
           className="animate-pulse text-sm text-muted-foreground motion-reduce:animate-none"
         >
-          {error ??
-            (status === 'starting'
-              ? text('Looking for your friend’s game…')
-              : text('Connecting directly to your friend’s browser…'))}
+          {error ? text(error) : connectionStatus}
         </p>
+        {status === 'reconnecting' && (
+          <Button className="h-11 w-full font-bold" onClick={session.start}>
+            {text('Reconnect')}
+          </Button>
+        )}
         <Button asChild variant="secondary" className="h-11 w-full">
           <Link to="/">{text('Cancel')}</Link>
         </Button>
@@ -152,32 +163,53 @@ function OnlineGame({ code }: { code: string }) {
       onMove={(uci) => session.play(uci)}
       notice={
         !connected ? (
-          <p
-            role="status"
-            className="rounded-lg border border-inaccuracy/50 bg-inaccuracy/10 px-3 py-2 text-xs"
-          >
-            {status === 'failed'
-              ? error
-              : `${language === 'ru' ? `Соединение прервано. Партия продолжится, когда вы оба вернётесь. Передайте сопернику код комнаты ${code}.` : `The connection dropped. The game continues when you’re both back; share code ${code} if your opponent needs it.`}`}
-          </p>
-        ) : draw === 'received' ? (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-lg border bg-white/10 px-3 py-2 text-sm font-semibold"
-          >
-            <span className="mr-auto">{text('Your opponent offers a draw')}</span>
-            <Button size="sm" onClick={() => session.offerDraw()}>
-              {text('Accept')}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => session.declineDraw()}
-            >
-              {text('Decline')}
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-inaccuracy/50 bg-inaccuracy/10 px-3 py-2">
+            <p role="status" className="min-w-0 flex-1 text-xs">
+              {error
+                ? text(error)
+                : text(
+                    status === 'starting'
+                      ? 'Connecting to the server…'
+                      : status === 'joining'
+                        ? 'Searching for your friend…'
+                        : status === 'reconnecting'
+                          ? 'Reconnecting…'
+                          : 'Connection interrupted.',
+                  )}
+            </p>
+            <Button size="sm" className="h-8" onClick={session.start}>
+              {text('Reconnect')}
             </Button>
           </div>
-        ) : null
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <p
+              role="status"
+              className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary"
+            >
+              <span className="size-1.5 rounded-full bg-current" />
+              {text('Connected!')}
+            </p>
+            {draw === 'received' && (
+              <div
+                role="alert"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-white/10 px-3 py-2 text-sm font-semibold"
+              >
+                <span className="mr-auto">{text('Your opponent offers a draw')}</span>
+                <Button size="sm" onClick={() => session.offerDraw()}>
+                  {text('Accept')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => session.declineDraw()}
+                >
+                  {text('Decline')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )
       }
       actions={
         <>
@@ -246,12 +278,16 @@ function OnlineGame({ code }: { code: string }) {
 
 function InviteCard({
   code,
+  status,
+  onReconnect,
   ready,
   playsWhite,
   error,
   language,
 }: {
   code: string
+  status: OnlineStatus
+  onReconnect: () => void
   ready: boolean
   playsWhite: boolean
   error: string | null
@@ -314,11 +350,19 @@ function InviteCard({
         role="status"
         className="animate-pulse text-sm text-muted-foreground motion-reduce:animate-none"
       >
-        {error ??
-          (ready
-            ? text('Waiting for your friend. Keep this page open.')
-            : text('Opening the room…'))}
+        {error
+          ? text(error)
+          : status === 'starting'
+            ? text('Connecting to the server…')
+            : ready
+              ? text('Searching for your friend…')
+              : text('Reconnecting…')}
       </p>
+      {status === 'reconnecting' && (
+        <Button className="h-10 w-full font-bold" onClick={onReconnect}>
+          {text('Reconnect')}
+        </Button>
+      )}
       <Button asChild variant="ghost" className="h-10 w-full">
         <Link to="/">{text('Cancel')}</Link>
       </Button>
