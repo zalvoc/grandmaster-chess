@@ -13,7 +13,7 @@ Important product constraints:
 
 ## Stack and commands
 
-- Node.js 24 (`.nvmrc`), pnpm 12.31.0 (`packageManager` in `package.json`)
+- Node.js 24 (`.nvmrc`), pnpm 12.31.0 (pinned in GitHub Actions and documented for Corepack)
 - `pnpm install --frozen-lockfile`
 - `pnpm run build` (generates TanStack route types)
 - `pnpm run typecheck`
