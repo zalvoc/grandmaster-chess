@@ -155,9 +155,9 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
           <DialogContent className="max-h-[88dvh] max-w-2xl overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-primary" /> {text('Player profile')}</DialogTitle>
-              <DialogDescription>{text('Your ratings and training statistics are stored in this browser.')}</DialogDescription>
-            <AccountPanel language={language} />
+              <DialogDescription>{language === 'ru' ? 'Профиль хранится на устройстве и синхронизируется с аккаунтом после входа.' : 'Your profile is stored locally and synced to your account when signed in.'}</DialogDescription>
             </DialogHeader>
+            <AccountPanel language={language} />
             <Tabs defaultValue="overview" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="overview">{text('Overview')}</TabsTrigger>
