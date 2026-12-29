@@ -1,0 +1,16 @@
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@typescript-eslint/project-service@8.78.0'
+  - '@typescript-eslint/tsconfig-utils@8.78.0'
+  - '@typescript-eslint/types@8.78.0'
+  - '@typescript-eslint/typescript-estree@8.78.0'
+  - '@typescript-eslint/visitor-keys@8.78.0'
+  - 'ts-api-utils@2.5.1'
+
+permissions:
+  esbuild:
+    build: true
+  '@tanstack/react-router':
+    skills: false
+  '@tanstack/react-start':
+    skills: false
