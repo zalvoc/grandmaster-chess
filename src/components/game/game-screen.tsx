@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Link } from '@tanstack/react-router'
 import { FlipVertical2, Gauge } from 'lucide-react'
 import { toast } from 'sonner'
-import { MOVE_CLASSES, MoveClassIcon } from '@/components/chess/move-class'
+import { MoveClassIcon } from '@/components/chess/move-class'
 import { MoveList } from '@/components/chess/move-list'
+import { OpeningLabel } from '@/components/chess/opening-label'
 import { Transport } from '@/components/chess/transport'
 import { SiteHeader } from '@/components/site-header'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import type { ClockSnapshot, GameClock } from '@/lib/chess/clock'
 import type { GameSnapshot } from '@/lib/game-model'
 import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
+import { MOVE_CLASS_NAMES, localizeSan, tr } from '@/lib/i18n'
 import { playGameEndSound } from '@/lib/sounds'
 import { BoardStage } from './board-stage'
 import type { PlayerInfo } from './board-stage'
@@ -30,10 +32,19 @@ const EMPTY_CLOCK: ClockSnapshot = {
 }
 const noClockSnapshot = () => EMPTY_CLOCK
 
-function resultHeadline(result: GameResult, userColor: Color | null): string {
-  if (!result.winner) return 'Draw'
-  if (userColor) return result.winner === userColor ? 'You won' : 'You lost'
-  return result.winner === 'w' ? 'White won' : 'Black won'
+function resultHeadline(result: GameResult, userColor: Color | null, language: 'ru' | 'en'): string {
+  if (!result.winner) return tr(language, 'Draw')
+  if (userColor) return tr(language, result.winner === userColor ? 'You won' : 'You lost')
+  return tr(language, result.winner === 'w' ? 'White won' : 'Black won')
+}
+
+function localizedResult(result: GameResult, language: 'ru' | 'en'): string {
+  if (language === 'en') return describeResult(result)
+  if (!result.winner) return `Ничья: ${({ stalemate: 'пат', 'threefold repetition': 'троекратное повторение позиции', 'insufficient material': 'недостаточно материала', 'the fifty-move rule': 'правило пятидесяти ходов', agreement: 'соглашение игроков' } as Record<string, string>)[result.reason] ?? result.reason}`
+  const side = result.winner === 'w' ? 'Белые' : 'Чёрные'
+  if (result.reason === 'timeout') return `${side} победили по времени (Timeout)`
+  const reasons: Record<string, string> = { checkmate: 'мат', resignation: 'сдача соперника', agreement: 'соглашение игроков' }
+  return `${side} победили: ${reasons[result.reason] ?? result.reason}`
 }
 
 /** A game being played, in any mode. The mode decides who may move and when. */
@@ -75,7 +86,8 @@ export function GameScreen({
   resultActions: React.ReactNode
 }) {
   const { plies, result, id } = game
-  const { liveEval } = useSettings()
+  const { liveEval, language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const clockSnapshot = useSyncExternalStore(
     clock?.subscribe ?? noClockSubscribe,
     clock?.get ?? noClockSnapshot,
@@ -134,9 +146,9 @@ export function GameScreen({
       playedAt: new Date().toISOString(),
     })
     if (!saved)
-      toast.error('This browser’s storage is full or blocked.', {
+      toast.error(text('This browser’s storage is full or blocked.'), {
         id: 'storage',
-        description: 'The game stays open here but isn’t in your history.',
+        description: text('The game stays open here but isn’t in your history.'),
       })
   }, [id, mode, white, black, userColor, result, plies, evals])
 
@@ -183,10 +195,10 @@ export function GameScreen({
                 <div className="flex items-end justify-between gap-3">
                   <div>
                     <p className="text-2xl font-extrabold tracking-tight">
-                      {resultHeadline(result, userColor)}
+                      {resultHeadline(result, userColor, language)}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {describeResult(result)}
+                      {localizedResult(result, language)}
                     </p>
                   </div>
                   <p className="font-mono text-xl font-bold">
@@ -195,22 +207,22 @@ export function GameScreen({
                 </div>
                 {accuracy.w !== null && accuracy.b !== null && (
                   <p className="text-sm text-muted-foreground">
-                    Accuracy{' '}
+                    {text('Accuracy')}{' '}
                     <span className="font-semibold text-foreground tabular-nums">
                       {accuracy.w.toFixed(1)}%
                     </span>{' '}
-                    White,{' '}
+                    {text('White')},{' '}
                     <span className="font-semibold text-foreground tabular-nums">
                       {accuracy.b.toFixed(1)}%
                     </span>{' '}
-                    Black
+                    {text('Black')}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   {plies.length > 0 && (
                     <Button asChild className="h-11 flex-1 font-bold">
                       <Link to="/review/$gameId" params={{ gameId: id }}>
-                        Review game
+                        {text('Review game')}
                       </Link>
                     </Button>
                   )}
@@ -223,20 +235,19 @@ export function GameScreen({
                   <p className="flex min-w-0 items-center gap-2.5 text-sm">
                     <MoveClassIcon kind={verdict.label} className="size-6" />
                     <span className="truncate">
-                      <strong>{shownPly.san}</strong>{' '}
+                      <strong>{localizeSan(shownPly.san, language)}</strong>{' '}
                       <span className="text-muted-foreground">
-                        {MOVE_CLASSES[verdict.label].name}
-                        {verdict.loss >= 10 &&
-                          `, gave up ${(verdict.loss / 100).toFixed(1)}`}
+                        {MOVE_CLASS_NAMES[language][verdict.label]}
+                        {verdict.loss >= 10 ? (language === 'ru' ? `, потеряно ${(verdict.loss / 100).toFixed(1)} пешки` : `, gave up ${(verdict.loss / 100).toFixed(1)} pawns`) : ''}
                       </span>
                     </span>
                   </p>
                 ) : (
-                  <p className="text-sm font-semibold">{title}</p>
+                  <p className="text-sm font-semibold">{text(title)}</p>
                 )}
                 <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                   <Gauge className="size-4" aria-hidden />
-                  Live eval
+                  {text('Live eval')}
                   <Switch
                     checked={liveEval}
                     onCheckedChange={(checked) =>
@@ -250,6 +261,7 @@ export function GameScreen({
             {showEval && <EngineNotice status={analysis.status} />}
           </div>
 
+          <OpeningLabel plies={plies} />
           <MoveList
             plies={plies}
             verdicts={showEval ? verdicts : []}
@@ -272,8 +284,8 @@ export function GameScreen({
             >
               <Button
                 variant="secondary"
-                aria-label="Flip board"
-                title="Flip board (F)"
+                aria-label={text('Flip board')}
+                title={text('Flip board (F)')}
                 onClick={() => setFlipped(!flipped)}
                 className="h-10 flex-1 px-0"
               >
@@ -285,8 +297,8 @@ export function GameScreen({
 
         <p className="sr-only" aria-live="polite">
           {last &&
-            `${last.color === 'w' ? 'White' : 'Black'} played ${last.san}. `}
-          {result && describeResult(result)}
+            `${text(last.color === 'w' ? 'White' : 'Black')} ${language === 'ru' ? 'сыграли' : 'played'} ${localizeSan(last.san, language)}. `}
+          {result && localizedResult(result, language)}
         </p>
       </main>
     </div>

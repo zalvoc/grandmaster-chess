@@ -4,6 +4,8 @@ import { MessageCard } from '@/components/game/message-card'
 import { ReviewScreen } from '@/components/game/review-screen'
 import { Button } from '@/components/ui/button'
 import { findGame, useHistory } from '@/lib/history'
+import { useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 
 export const Route = createFileRoute('/review/$gameId')({
   ssr: false,
@@ -14,17 +16,18 @@ export const Route = createFileRoute('/review/$gameId')({
 
 function ReviewPage() {
   const { gameId } = Route.useParams()
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const record = findGame(useHistory(), gameId)
 
   if (!record)
     return (
-      <MessageCard title="That game isn’t on this device">
+      <MessageCard title={text("That game isn’t on this device")}>
         <p className="text-sm text-muted-foreground">
-          Games are saved in the browser they were played in. Open the review
-          there, or play a new one here.
+          {text('Games are saved in the browser they were played in. Open the review there, or play a new one here.')}
         </p>
         <Button asChild className="h-11 w-full font-bold">
-          <Link to="/">Home</Link>
+          <Link to="/">{text('Home')}</Link>
         </Button>
       </MessageCard>
     )

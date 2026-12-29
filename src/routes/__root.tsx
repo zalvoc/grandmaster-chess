@@ -3,6 +3,7 @@ import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NotFoundPage } from '@/components/error-pages'
+import { useSettings } from '@/lib/settings'
 
 import '@fontsource-variable/archivo/wdth.css'
 import '@fontsource-variable/martian-mono'
@@ -63,8 +64,9 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const { language } = useSettings()
   return (
-    <html lang="en" className="dark">
+    <html lang={language} className="dark">
       <head>
         <HeadContent />
       </head>

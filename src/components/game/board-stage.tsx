@@ -15,6 +15,8 @@ import type { Color, GameResult, Ply, Square } from '@/lib/chess/types'
 import { formatClock } from '@/lib/chess/clock'
 import type { ClockSnapshot } from '@/lib/chess/clock'
 import { playMoveSound } from '@/lib/sounds'
+import { useSettings } from '@/lib/settings'
+import { localizeSan, tr } from '@/lib/i18n'
 
 export type PlayerInfo = { name: string; note?: string }
 
@@ -55,6 +57,8 @@ export function BoardStage({
   moves?: Map<Square, LegalMove[]>
   onMove?: (uci: string) => void
 }) {
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const snapshots = useMemo(() => boardSnapshots(plies), [plies])
   const ply = plies[view - 1]
   const fen = ply?.after ?? START_FEN
@@ -111,7 +115,7 @@ export function BoardStage({
           />
         ) : (
           <div
-            title="Live evaluation is off"
+            title={text('Live evaluation is off')}
             className="h-(--board) w-(--eval-width) shrink-0 rounded-md border border-dashed"
           />
         )}
@@ -129,9 +133,7 @@ export function BoardStage({
           arrows={arrows}
           moves={moves}
           onMove={onMove}
-          label={`Chess board, ${
-            ply ? `after ${ply.color === 'w' ? 'White' : 'Black'} played ${ply.san}` : 'starting position'
-          }`}
+          label={language === 'ru' ? `Шахматная доска, ${ply ? `после хода ${text(ply.color === 'w' ? 'White' : 'Black')} ${localizeSan(ply.san, language)}` : text('Starting position')}` : `Chess board, ${ply ? `after ${ply.color === 'w' ? 'White' : 'Black'} played ${ply.san}` : 'starting position'}`}
         />
       </div>
       {strip(orientation)}

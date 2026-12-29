@@ -3,6 +3,7 @@ import type { BoardPiece, LegalMove } from '@/lib/chess/game'
 import type { Color, MoveClass, PieceSymbol, Square } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
 import { useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 import { MoveClassIcon } from './move-class'
 
 const FILES = 'abcdefgh'
@@ -19,16 +20,20 @@ const PIECE_NAMES: Record<PieceSymbol, string> = {
   k: 'king',
 }
 
-export type PieceStyle = 'standard' | 'flat' | 'outline'
+export type PieceStyle = 'neo' | 'wood' | 'minimal' | 'neon' | 'tournament' | 'standard' | 'flat' | 'outline'
 
 export const pieceImage = (
   color: Color,
   type: PieceSymbol,
   style: PieceStyle = 'standard',
 ) =>
-  style === 'standard'
+  style === 'standard' || style === 'neo'
     ? `/pieces/${color}${type.toUpperCase()}.svg`
-    : `/pieces/${style}/${color}${type.toUpperCase()}.svg`
+    : style === 'flat' || style === 'minimal'
+      ? `/pieces/flat/${color}${type.toUpperCase()}.svg`
+      : style === 'outline' || style === 'neon'
+        ? `/pieces/outline/${color}${type.toUpperCase()}.svg`
+        : `/pieces/${style}/${color}${type.toUpperCase()}.svg`
 
 export type BoardArrow = {
   from: Square
@@ -84,7 +89,9 @@ export function Board({
   onMove,
   label,
 }: BoardProps) {
-  const { boardTheme, pieceStyle } = useSettings()
+  const settings = useSettings()
+  const { boardTheme, pieceStyle, language } = settings
+  const text = (value: string) => tr(language, value)
   const boardRef = useRef<HTMLDivElement>(null)
   const pressStart = useRef({ x: 0, y: 0, wasSelected: false })
   const [selection, setSelection] = useState<{
@@ -99,6 +106,7 @@ export function Board({
   const [drag, setDrag] = useState<Drag | null>(null)
   const [cursor, setCursor] = useState<Square>('e2')
   const [keyboard, setKeyboard] = useState(false)
+  const [pendingMove, setPendingMove] = useState<string | null>(null)
 
   const interactive = moves !== undefined && onMove !== undefined
   const selected =
@@ -115,13 +123,19 @@ export function Board({
   const select = (square: Square | null) =>
     setSelection(square && { key: positionKey, square })
 
+  const commitMove = (uci: string) => {
+    if (settings.confirmMove) setPendingMove(uci)
+    else onMove?.(uci)
+  }
+
   /** Plays from → to if legal, asking for the piece first when promoting. */
   const attempt = (from: Square, to: Square): boolean => {
     const move = moves?.get(from)?.find((m) => m.to === to)
     if (!move) return false
     select(null)
-    if (move.promotion) setPromotion({ key: positionKey, from, to })
-    else onMove?.(from + to)
+    if (move.promotion && settings.autoQueen) commitMove(from + to + 'q')
+    else if (move.promotion) setPromotion({ key: positionKey, from, to })
+    else commitMove(from + to)
     return true
   }
 
@@ -223,10 +237,10 @@ export function Board({
   const cursorPiece = bySquare.get(cursor)
   const cursorText = `${cursor}, ${
     cursorPiece
-      ? `${cursorPiece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[cursorPiece.type]}`
-      : 'empty'
-  }${selected === cursor ? ', selected' : ''}${
-    targets.some((t) => t.to === cursor) ? ', legal move' : ''
+      ? `${text(cursorPiece.color === 'w' ? 'White' : 'Black')} ${text(PIECE_NAMES[cursorPiece.type])}`
+      : text('empty')
+  }${selected === cursor ? `, ${text('selected')}` : ''}${
+    targets.some((t) => t.to === cursor) ? `, ${text('legal move')}` : ''
   }`
 
   return (
@@ -234,10 +248,12 @@ export function Board({
       ref={boardRef}
       data-board-theme={boardTheme}
       data-piece-style={pieceStyle}
+      data-coordinates={settings.coordinates}
+      data-animation={settings.moveAnimation}
       role={interactive ? 'application' : 'img'}
       aria-label={
         interactive
-          ? `${label}. Use the arrow keys to move between squares and Enter to select.`
+          ? language === 'ru' ? `${label}. Используйте стрелки для выбора клетки и Enter для выбора фигуры.` : `${label}. Use the arrow keys to move between squares and Enter to select.`
           : label
       }
       tabIndex={interactive ? 0 : undefined}
@@ -255,13 +271,13 @@ export function Board({
         interactive && 'touch-none',
       )}
     >
-      <div className="absolute inset-0 grid grid-cols-8 grid-rows-8 overflow-hidden rounded-md">
+      <div className="absolute inset-0 grid grid-cols-8 grid-rows-8 rounded-md">
         {INDEXES.flatMap((row) =>
           INDEXES.map((col) => {
             const square = toSquare({ col, row }, orientation)
             const light = (col + row) % 2 === 0
             const target = targets.find((t) => t.to === square)
-            const moved = lastMove?.from === square || lastMove?.to === square
+            const moved = settings.highlightLastMove && (lastMove?.from === square || lastMove?.to === square)
             return (
               <div
                 key={square}
@@ -284,30 +300,30 @@ export function Board({
                 {check === square && (
                   <span className="absolute inset-0 bg-[radial-gradient(circle,var(--blunder)_20%,transparent_78%)]" />
                 )}
-                {col === 0 && (
+                {settings.coordinates !== 'off' && col === 0 && (
                   <span
                     aria-hidden
                     className={cn(
-                      'absolute top-0.5 left-1 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
+                      'coordinate-rank absolute top-0.5 left-1 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
                       light ? 'text-square-dark' : 'text-square-light',
                     )}
                   >
                     {square[1]}
                   </span>
                 )}
-                {row === 7 && (
+                {settings.coordinates !== 'off' && row === 7 && (
                   <span
                     aria-hidden
                     className={cn(
-                      'absolute right-1 bottom-0.5 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
+                      'coordinate-file absolute right-1 bottom-0.5 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
                       light ? 'text-square-dark' : 'text-square-light',
                     )}
                   >
                     {square[0]}
                   </span>
                 )}
-                {target &&
-                  (target.capture ? (
+                {target && settings.legalMoveStyle !== 'off' &&
+                  (settings.legalMoveStyle === 'rings' || target.capture ? (
                     <span className="absolute inset-[4%] rounded-full border-[calc(var(--board)*0.011)] border-[#122024]/35" />
                   ) : (
                     <span className="absolute inset-[34%] rounded-full bg-[#122024]/35" />
@@ -361,11 +377,26 @@ export function Board({
           position={toPosition(promoting.to, orientation)}
           onPick={(type) => {
             setPromotion(null)
-            onMove?.(promoting.from + promoting.to + type)
+            commitMove(promoting.from + promoting.to + type)
           }}
           onCancel={() => setPromotion(null)}
           pieceStyle={pieceStyle}
+          language={settings.language}
         />
+      )}
+
+      {pendingMove && (
+        <div className="absolute inset-x-3 bottom-3 z-40 flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-background/95 p-3 shadow-2xl backdrop-blur">
+          <span className="text-xs font-semibold">{settings.language === 'ru' ? 'Подтвердить ход?' : 'Confirm move?'}</span>
+          <div className="flex gap-2">
+            <button type="button" className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:bg-white/10" onClick={() => setPendingMove(null)}>
+              {settings.language === 'ru' ? 'Отмена' : 'Cancel'}
+            </button>
+            <button type="button" className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground" onClick={() => { onMove?.(pendingMove); setPendingMove(null) }}>
+              {settings.language === 'ru' ? 'Играть' : 'Play'}
+            </button>
+          </div>
+        </div>
       )}
 
       {interactive && (
@@ -461,12 +492,14 @@ function PromotionPicker({
   onPick,
   onCancel,
   pieceStyle,
+  language,
 }: {
   color: Color
   position: Position
   onPick: (type: PieceSymbol) => void
   onCancel: () => void
   pieceStyle: PieceStyle
+  language: 'ru' | 'en'
 }) {
   const fromTop = position.row === 0
   return (
@@ -479,7 +512,7 @@ function PromotionPicker({
     >
       <div
         role="dialog"
-        aria-label="Promote pawn to"
+        aria-label={language === 'ru' ? 'Превратить пешку в' : 'Promote pawn to'}
         className={cn(
           'absolute flex w-[12.5%] flex-col overflow-hidden rounded-md bg-eval-white shadow-2xl',
           fromTop ? 'top-0' : 'bottom-0 flex-col-reverse',
@@ -492,7 +525,7 @@ function PromotionPicker({
             key={type}
             type="button"
             autoFocus={i === 0}
-            aria-label={PIECE_NAMES[type]}
+            aria-label={tr(language, PIECE_NAMES[type])}
             onClick={() => onPick(type)}
             onKeyDown={(event) => {
               if (event.key !== 'Escape') event.stopPropagation()

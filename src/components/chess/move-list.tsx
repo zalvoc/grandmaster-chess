@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { MoveVerdict } from '@/lib/chess/classify'
 import type { Ply } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
+import { useSettings } from '@/lib/settings'
+import { localizeSan, tr } from '@/lib/i18n'
 import { MoveClassIcon } from './move-class'
 
 export function MoveList({
@@ -19,6 +21,8 @@ export function MoveList({
   className?: string
 }) {
   const listRef = useRef<HTMLOListElement>(null)
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
 
   // Scroll the list itself; scrollIntoView would drag the whole page on phones.
   useEffect(() => {
@@ -44,7 +48,7 @@ export function MoveList({
           className,
         )}
       >
-        Moves appear here as they’re played, each with its grade.
+        {text('Moves appear here as they’re played, each with its grade.')}
       </div>
     )
 
@@ -53,7 +57,7 @@ export function MoveList({
   return (
     <ol
       ref={listRef}
-      aria-label="Moves"
+      aria-label={text('Moves')}
       className={cn(
         'scroll-slim relative overflow-y-auto overscroll-contain px-2 py-2',
         className,
@@ -90,7 +94,7 @@ export function MoveList({
                 ) : (
                   <span className="size-4 shrink-0 rounded-full border border-dashed border-current opacity-25" />
                 )}
-                <span className="truncate">{ply.san}</span>
+                <span className="truncate">{localizeSan(ply.san, language)}</span>
               </button>
             )
           })}

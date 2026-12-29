@@ -10,6 +10,7 @@ import { GameModel, useGame } from '@/lib/game-model'
 import { GameClock, parseTimeControl } from '@/lib/chess/clock'
 import type { Color } from '@/lib/chess/types'
 import { updateSettings, useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 
 export const Route = createFileRoute('/play/local')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -31,7 +32,8 @@ export function LocalGame() {
     () => new GameClock(draft.timeControl, model.get().turn),
   )
   const game = useGame(model)
-  const { autoFlip } = useSettings()
+  const { autoFlip, language } = useSettings()
+  const text = (value: string) => tr(language, value)
 
   useEffect(() => {
     localDraft.set(
@@ -49,7 +51,7 @@ export function LocalGame() {
     <GameScreen
       game={game}
       mode="local"
-      title="Pass & play"
+      title={text('Pass & Play')}
       players={PLAYERS}
       userColor={null}
       canMove
@@ -66,7 +68,7 @@ export function LocalGame() {
             disabled={game.plies.length === 0}
             onClick={() => model.undo(1)}
           >
-            <Undo2 /> Undo
+            <Undo2 /> {text('Undo')}
           </Button>
           <Button
             variant="secondary"
@@ -74,23 +76,23 @@ export function LocalGame() {
             className="h-10 flex-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             onClick={() => updateSettings({ autoFlip: !autoFlip })}
           >
-            Auto-flip
+            {text('Auto-flip')}
           </Button>
           <ConfirmButton
             variant="secondary"
             className="h-10 flex-1"
-            confirmLabel="Sure?"
+            confirmLabel={text('Sure?')}
             onConfirm={() => model.agreeDraw()}
           >
-            Draw
+            {text('Draw')}
           </ConfirmButton>
           <ConfirmButton
             variant="secondary"
             className="h-10 flex-1"
-            confirmLabel="Sure?"
+            confirmLabel={text('Sure?')}
             onConfirm={() => model.resign(game.turn)}
           >
-            Resign
+            {text('Resign')}
           </ConfirmButton>
         </>
       }
@@ -104,10 +106,10 @@ export function LocalGame() {
               clock.reset('w')
             }}
           >
-            New game
+            {text('New game')}
           </Button>
           <Button asChild variant="ghost" className="h-11">
-            <Link to="/">Home</Link>
+            <Link to="/">{text('Home')}</Link>
           </Button>
         </>
       }

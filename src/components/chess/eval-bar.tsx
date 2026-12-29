@@ -2,6 +2,8 @@ import { describeScore, formatScore, winPercent } from '@/lib/chess/score'
 import { resultScore } from '@/lib/chess/game'
 import type { Color, GameResult } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
+import { useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 
 /** Vertical evaluation bar. White's share grows from White's side of the board. */
 export function EvalBar({
@@ -14,6 +16,8 @@ export function EvalBar({
   result?: GameResult | null
   orientation: Color
 }) {
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const known = result
     ? result.winner === 'w'
       ? 100
@@ -36,16 +40,16 @@ export function EvalBar({
   return (
     <div
       role="meter"
-      aria-label="Evaluation"
+      aria-label={text('Evaluation')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(share)}
       aria-valuetext={
         result
-          ? `Final result ${resultScore(result)}`
+          ? `${text('Final result')} ${resultScore(result)}`
           : score === undefined
-            ? 'Not evaluated yet'
-            : describeScore(score)
+            ? text('Not evaluated yet')
+            : language === 'ru' ? describeScore(score).replace('White has won', 'Белые выиграли').replace('Black has won', 'Чёрные выиграли').replace('White mates in', 'Белые ставят мат через').replace('Black mates in', 'Чёрные ставят мат через').replace('White is ahead by', 'Белые впереди на').replace('Black is ahead by', 'Чёрные впереди на').replace('Equal position', 'Равная позиция') : describeScore(score)
       }
       className="relative h-(--board) w-(--eval-width) shrink-0 overflow-hidden rounded-md bg-eval-black ring-1 ring-white/15"
     >

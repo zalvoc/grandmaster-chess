@@ -6,6 +6,8 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 
 const TYPING = 'input, textarea, select, [contenteditable], [role="slider"]'
 
@@ -23,6 +25,8 @@ export function Transport({
   onFlip: () => void
   children?: React.ReactNode
 }) {
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const go = (next: number) => onSelect(Math.max(0, Math.min(last, next)))
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -61,8 +65,8 @@ export function Transport({
         <Button
           key={label}
           variant="secondary"
-          aria-label={label}
-          title={label}
+          aria-label={text(label)}
+          title={text(label)}
           disabled={off}
           onClick={() => go(to)}
           className="h-10 flex-1 px-0"

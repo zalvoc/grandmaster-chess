@@ -2,6 +2,7 @@ import type { Color, PieceSymbol } from '@/lib/chess/types'
 import { useSettings } from '@/lib/settings'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { tr } from '@/lib/i18n'
 import { pieceImage } from './board'
 
 export function PlayerStrip({
@@ -30,7 +31,10 @@ export function PlayerStrip({
   showAddTime?: boolean
   onAddTime?: () => void
 }) {
-  const { pieceStyle } = useSettings()
+  const { pieceStyle, language } = useSettings()
+  const text = (value: string) => tr(language, value)
+  const displayName = name === 'White' || name === 'Black' || name === 'You' ? text(name) : name
+  const displayNote = note === 'White' || note === 'Black' ? text(note) : note
   return (
     <div className="flex h-10 items-center gap-2.5">
       <span
@@ -43,8 +47,8 @@ export function PlayerStrip({
       </span>
       <div className="min-w-0">
         <p className="flex items-baseline gap-2 text-sm leading-tight font-semibold">
-          <span className="truncate">{name}</span>
-          {note && (
+          <span className="truncate">{displayName}</span>
+          {displayNote && (
             <span className="truncate text-xs font-normal text-muted-foreground">
               {note}
             </span>
@@ -72,7 +76,7 @@ export function PlayerStrip({
       {clock !== undefined && (
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <span
-            aria-label={`${color === 'w' ? 'White' : 'Black'} clock ${clock}`}
+            aria-label={`${language === 'ru' ? `Часы ${text(color === 'w' ? 'White' : 'Black')} ${clock}` : `${text(color === 'w' ? 'White' : 'Black')} clock ${clock}`}`}
             className={cn(
               'rounded-md px-2 py-1 font-mono text-sm font-bold tabular-nums',
               clockRunning
@@ -88,8 +92,8 @@ export function PlayerStrip({
               size="xs"
               variant="secondary"
               className="h-7 px-2 text-[0.65rem]"
-              title="Add 15 seconds to the opponent's clock"
-              aria-label="Add 15 seconds to opponent"
+              title={text("Add 15 seconds to the opponent's clock")}
+              aria-label={text('Add 15 seconds to opponent')}
               onClick={onAddTime}
             >
               +15s
@@ -99,7 +103,7 @@ export function PlayerStrip({
       )}
       {active && clock === undefined && (
         <span className="ml-auto text-xs font-medium text-muted-foreground">
-          To move
+          {text('To move')}
         </span>
       )}
     </div>

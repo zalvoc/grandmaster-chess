@@ -32,7 +32,7 @@ export type PositionEval = {
 }
 
 export type MoveClass =
-  'brilliant' | 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
+  'brilliant' | 'excellent' | 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
 
 export type GameMode = 'bot' | 'local' | 'online' | 'sample'
 

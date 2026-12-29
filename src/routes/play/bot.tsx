@@ -11,6 +11,7 @@ import { BOT_LEVELS, chooseBotMove, shouldBotAcceptDraw } from '@/lib/engine/bot
 import { GameClock, parseTimeControl } from '@/lib/chess/clock'
 import { GameModel, useGame } from '@/lib/game-model'
 import { getSettings, useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 
 export const Route = createFileRoute('/play/bot')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -40,7 +41,8 @@ function BotGame() {
   const [failure, setFailure] = useState<string | null>(null)
   const [offeringDraw, setOfferingDraw] = useState(false)
   const game = useGame(model)
-  const { name } = useSettings()
+  const { name, language } = useSettings()
+  const text = (value: string) => tr(language, value)
 
   const { userColor, level } = draft
   const botColor = userColor === 'w' ? 'b' : 'w'
@@ -79,19 +81,19 @@ function BotGame() {
       if (model.get().result) return
       if (accepted) {
         model.agreeDraw()
-        toast.success('Stockfish accepts the draw.')
+        toast.success(text('Stockfish accepts the draw.'))
       } else {
-        toast('Stockfish declines the draw offer.')
+        toast(text('Stockfish declines the draw offer.'))
       }
     } catch (error) {
       console.error('Stockfish could not evaluate the draw offer', error)
-      toast.error('Stockfish could not evaluate the position. Try again.')
+      toast.error(text('Stockfish could not evaluate the position. Try again.'))
     } finally {
       setOfferingDraw(false)
     }
   }
 
-  const bot = { name: 'Stockfish', note: BOT_LEVELS[level].name }
+  const bot = { name: 'Stockfish', note: text(BOT_LEVELS[level].name) }
   const user = { name: name || 'You' }
   const hasMoved = game.plies.some((p) => p.color === userColor)
 
@@ -99,7 +101,7 @@ function BotGame() {
     <GameScreen
       game={game}
       mode="bot"
-      title={`Against ${BOT_LEVELS[level].name}`}
+      title={language === 'ru' ? `Против ${text(BOT_LEVELS[level].name)}` : `Against ${BOT_LEVELS[level].name}`}
       players={{
         w: userColor === 'w' ? user : bot,
         b: userColor === 'b' ? user : bot,
@@ -115,13 +117,13 @@ function BotGame() {
             role="alert"
             className="flex items-center justify-between gap-3 rounded-lg border border-blunder/50 bg-blunder/10 px-3 py-2 text-xs"
           >
-            Stockfish couldn’t load, so it can’t reply. Check your connection.
+            {text('Stockfish couldn’t load, so it can’t reply. Check your connection.')}
             <Button
               size="xs"
               variant="secondary"
               onClick={() => setFailure(null)}
             >
-              Try again
+              {text('Try again')}
             </Button>
           </div>
         )
@@ -135,7 +137,7 @@ function BotGame() {
             // Back to the player's own turn, whether or not the bot has replied.
             onClick={() => model.undo(botToMove ? 1 : 2)}
           >
-            <Undo2 /> Take back
+            <Undo2 /> {text('Take back')}
           </Button>
           <Button
             variant="secondary"
@@ -143,15 +145,15 @@ function BotGame() {
             disabled={botToMove || offeringDraw}
             onClick={() => void offerDraw()}
           >
-            {offeringDraw ? 'Evaluating…' : 'Offer draw'}
+            {offeringDraw ? text('Evaluating…') : text('Offer draw')}
           </Button>
           <ConfirmButton
             variant="secondary"
             className="h-10 flex-1"
-            confirmLabel="Resign?"
+            confirmLabel={text('Resign?')}
             onConfirm={() => model.resign(userColor)}
           >
-            Resign
+            {text('Resign')}
           </ConfirmButton>
         </>
       }
@@ -166,10 +168,10 @@ function BotGame() {
               setDraft({ ...draft, userColor: botColor })
             }}
           >
-            Rematch
+            {text('Rematch')}
           </Button>
           <Button asChild variant="ghost" className="h-11">
-            <Link to="/">Change level</Link>
+            <Link to="/">{text('Change level')}</Link>
           </Button>
         </>
       }

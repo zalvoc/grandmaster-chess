@@ -84,6 +84,7 @@ export function classifyMove(
       isSacrifice(ply)
     return { label: brilliant ? 'brilliant' : 'best', loss, accuracy: 100 }
   }
+  if (loss <= 20) return { label: 'excellent', loss, accuracy: moveAccuracy(winPercent(cpBefore), winPercent(cpAfter)) }
 
   const winBefore = winPercent(cpBefore)
   const winAfter = winPercent(cpAfter)

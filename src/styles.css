@@ -295,3 +295,63 @@
 .chess-board[data-piece-style='outline'] .piece {
   filter: drop-shadow(0 0 2px #61f5ff) drop-shadow(0 0 5px #ff4fe155);
 }
+
+/* Extended Chess.com-inspired board themes. */
+.chess-board[data-board-theme='tournament'] {
+  --square-light: #e1e9f2;
+  --square-dark: #6687aa;
+  --square-moved: #f2df79;
+}
+.chess-board[data-board-theme='marble'] {
+  --square-light: #e7e8e7;
+  --square-dark: #858c91;
+  --square-moved: #e4d59a;
+}
+.chess-board[data-board-theme='cyberpunk'] {
+  --square-light: #25314b;
+  --square-dark: #111827;
+  --square-moved: #f13bd2;
+}
+.chess-board[data-board-theme='emerald'] {
+  --square-light: #d8ead8;
+  --square-dark: #34795b;
+  --square-moved: #e6e66e;
+}
+.chess-board[data-board-theme='sand'] {
+  --square-light: #f0dfc0;
+  --square-dark: #b48a58;
+  --square-moved: #e9c56c;
+}
+.chess-board[data-board-theme='graphite'] {
+  --square-light: #69717b;
+  --square-dark: #303741;
+  --square-moved: #b2c5d6;
+}
+.chess-board[data-board-theme='cyberpunk'] .piece,
+.chess-board[data-piece-style='neon'] .piece {
+  filter: drop-shadow(0 0 2px #61f5ff) drop-shadow(0 0 5px #ff4fe155);
+}
+.chess-board[data-piece-style='wood'] .piece {
+  filter: drop-shadow(0 2px 1px rgb(23 14 8 / 42%));
+}
+.chess-board[data-piece-style='tournament'] .piece {
+  filter: drop-shadow(0 1px 2px rgb(7 22 42 / 45%));
+}
+.chess-board[data-animation='instant'] .piece {
+  transition: none !important;
+}
+.chess-board[data-animation='smooth'] .piece {
+  transition: transform 150ms cubic-bezier(.2,.8,.2,1);
+}
+.chess-board[data-coordinates='outside'] .coordinate-rank,
+.chess-board[data-coordinates='outside'] .coordinate-file {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: rgb(10 17 20 / 42%);
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+}
+:root { --excellent: #38bdf8; }
+
+.chess-board[data-coordinates='outside'] .coordinate-rank { transform: translateX(-115%); }
+.chess-board[data-coordinates='outside'] .coordinate-file { transform: translateY(115%); }

@@ -125,7 +125,7 @@ export function useAnalysis(fens: string[], enabled: boolean) {
   )
 
   useEffect(() => {
-    analysis.request(enabled ? fens.toReversed() : [])
+    analysis.request(enabled ? [...fens].reverse() : [])
     return () => analysis.request([])
   }, [fens, enabled])
 

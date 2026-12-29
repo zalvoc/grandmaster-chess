@@ -11,6 +11,7 @@ import { useGame } from '@/lib/game-model'
 import { parseRoomCode, roomLink } from '@/lib/online/room'
 import { OnlineSession } from '@/lib/online/session'
 import { useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 import { playNoticeSound } from '@/lib/sounds'
 
 export const Route = createFileRoute('/play/online')({
@@ -38,7 +39,8 @@ function OnlineGame({ code }: { code: string }) {
   const [session] = useState(() => new OnlineSession(code))
   const online = useSyncExternalStore(session.subscribe, session.get)
   const game = useGame(session.model)
-  const { name } = useSettings()
+  const { name, language } = useSettings()
+  const text = (value: string) => tr(language, value)
 
   useEffect(() => {
     session.start()
@@ -64,16 +66,16 @@ function OnlineGame({ code }: { code: string }) {
   if (!met && game.plies.length === 0) {
     if (status === 'failed')
       return (
-        <MessageCard title="Couldn’t join this game">
+        <MessageCard title={text('Couldn’t join this game')}>
           <p role="alert" className="text-sm text-muted-foreground">
             {error}
           </p>
           <div className="flex gap-2">
             <Button className="h-11 flex-1 font-bold" onClick={session.start}>
-              Try again
+              {text('Try again')}
             </Button>
             <Button asChild variant="secondary" className="h-11 flex-1">
-              <Link to="/">Home</Link>
+              <Link to="/">{text('Home')}</Link>
             </Button>
           </div>
         </MessageCard>
@@ -85,21 +87,22 @@ function OnlineGame({ code }: { code: string }) {
           ready={status === 'waiting'}
           playsWhite={myColor === 'w'}
           error={error}
+          language={language}
         />
       )
     return (
-      <MessageCard title={`Joining game ${code}`}>
+      <MessageCard title={`${language === 'ru' ? 'Подключение к партии' : 'Joining game'} ${code}`}>
         <p
           role="status"
           className="animate-pulse text-sm text-muted-foreground motion-reduce:animate-none"
         >
           {error ??
             (status === 'starting'
-              ? 'Looking for your friend’s game…'
-              : 'Connecting directly to your friend’s browser…')}
+              ? text('Looking for your friend’s game…')
+              : text('Connecting directly to your friend’s browser…'))}
         </p>
         <Button asChild variant="secondary" className="h-11 w-full">
-          <Link to="/">Cancel</Link>
+          <Link to="/">{text('Cancel')}</Link>
         </Button>
       </MessageCard>
     )
@@ -107,15 +110,15 @@ function OnlineGame({ code }: { code: string }) {
 
   const me = { name: name || 'You' }
   const opponent = {
-    name: opponentName ?? 'Opponent',
-    note: connected ? undefined : 'Disconnected',
+    name: opponentName ?? text('Opponent'),
+    note: connected ? undefined : text('Disconnected'),
   }
 
   return (
     <GameScreen
       game={game}
       mode="online"
-      title={`Room ${code}`}
+      title={language === 'ru' ? `Комната ${code}` : `Room ${code}`}
       players={{
         w: myColor === 'w' ? me : opponent,
         b: myColor === 'b' ? me : opponent,
@@ -135,23 +138,23 @@ function OnlineGame({ code }: { code: string }) {
           >
             {status === 'failed'
               ? error
-              : `The connection dropped. The game continues when you’re both back; share code ${code} if your opponent needs it.`}
+              : `${language === 'ru' ? `Соединение прервано. Партия продолжится, когда вы оба вернётесь. Передайте сопернику код комнаты ${code}.` : `The connection dropped. The game continues when you’re both back; share code ${code} if your opponent needs it.`}`}
           </p>
         ) : draw === 'received' ? (
           <div
             role="alert"
             className="flex items-center gap-2 rounded-lg border bg-white/10 px-3 py-2 text-sm font-semibold"
           >
-            <span className="mr-auto">Your opponent offers a draw</span>
+            <span className="mr-auto">{text('Your opponent offers a draw')}</span>
             <Button size="sm" onClick={() => session.offerDraw()}>
-              Accept
+              {text('Accept')}
             </Button>
             <Button
               size="sm"
               variant="secondary"
               onClick={() => session.declineDraw()}
             >
-              Decline
+              {text('Decline')}
             </Button>
           </div>
         ) : null
@@ -166,20 +169,20 @@ function OnlineGame({ code }: { code: string }) {
             }
             onClick={() => session.offerDraw()}
           >
-            {draw === 'sent' ? 'Draw offered' : 'Offer draw'}
+            {draw === 'sent' ? text('Draw offered') : text('Offer draw')}
           </Button>
           <ConfirmButton
             variant="secondary"
             className="h-10 flex-1"
             disabled={!connected}
-            confirmLabel="Resign?"
+            confirmLabel={text('Resign?')}
             onConfirm={() => session.resign()}
           >
-            Resign
+            {text('Resign')}
           </ConfirmButton>
           {!connected && (
             <Button asChild variant="secondary" className="h-10 flex-1">
-              <Link to="/">Leave</Link>
+              <Link to="/">{text('Leave')}</Link>
             </Button>
           )}
         </>
@@ -193,13 +196,13 @@ function OnlineGame({ code }: { code: string }) {
             onClick={() => session.requestRematch()}
           >
             {rematch === 'received'
-              ? 'Accept rematch'
+              ? text('Accept rematch')
               : rematch === 'sent'
-                ? 'Rematch offered'
-                : 'Rematch'}
+                ? text('Rematch offered')
+                : text('Rematch')}
           </Button>
           <Button asChild variant="ghost" className="h-11">
-            <Link to="/">Home</Link>
+            <Link to="/">{text('Home')}</Link>
           </Button>
         </>
       }
@@ -212,12 +215,15 @@ function InviteCard({
   ready,
   playsWhite,
   error,
+  language,
 }: {
   code: string
   ready: boolean
   playsWhite: boolean
   error: string | null
+  language: 'ru' | 'en'
 }) {
+  const text = (value: string) => tr(language, value)
   const [copied, setCopied] = useState(false)
   const link = roomLink(code)
 
@@ -227,7 +233,7 @@ function InviteCard({
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      toast.error('Copying was blocked. Select the link and copy it yourself.')
+      toast.error(language === 'ru' ? 'Копирование запрещено браузером. Выделите ссылку и скопируйте её вручную.' : 'Copying was blocked. Select the link and copy it yourself.')
     }
   }
 
@@ -238,10 +244,10 @@ function InviteCard({
       .catch(() => undefined)
 
   return (
-    <MessageCard title="Invite your friend">
+    <MessageCard title={text('Invite your friend')}>
       <p className="text-sm text-muted-foreground">
-        They open the link, or type the code on the home page. You play{' '}
-        {playsWhite ? 'White' : 'Black'}.
+        {language === 'ru' ? 'Друг может открыть ссылку или ввести код на главной странице. Вы играете за ' : 'They open the link, or type the code on the home page. You play '}
+        {text(playsWhite ? 'White' : 'Black')}.
       </p>
       <p
         aria-label={`Room code ${code.split('').join(' ')}`}
@@ -258,7 +264,7 @@ function InviteCard({
           onClick={() => void copy()}
         >
           {copied ? <Check /> : <Copy />}
-          {copied ? 'Copied' : 'Copy link'}
+          {copied ? text('Copied') : text('Copy link')}
         </Button>
         {'share' in navigator && (
           <Button
@@ -266,7 +272,7 @@ function InviteCard({
             className="h-11 flex-1"
             onClick={() => void share()}
           >
-            <Share2 /> Share
+            <Share2 /> {text('Share')}
           </Button>
         )}
       </div>
@@ -276,11 +282,11 @@ function InviteCard({
       >
         {error ??
           (ready
-            ? 'Waiting for your friend. Keep this page open.'
-            : 'Opening the room…')}
+            ? text('Waiting for your friend. Keep this page open.')
+            : text('Opening the room…'))}
       </p>
       <Button asChild variant="ghost" className="h-10 w-full">
-        <Link to="/">Cancel</Link>
+        <Link to="/">{text('Cancel')}</Link>
       </Button>
     </MessageCard>
   )

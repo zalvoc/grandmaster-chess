@@ -17,6 +17,8 @@ import { TIME_CONTROL_OPTIONS } from '@/lib/chess/clock'
 import type { GameRecord } from '@/lib/chess/types'
 import { botDraft, localDraft } from '@/lib/drafts'
 import { useHistory } from '@/lib/history'
+import { useSettings } from '@/lib/settings'
+import { tr } from '@/lib/i18n'
 import { createRoomCode, createSeat, parseRoomCode, saveSeat } from '@/lib/online/room'
 
 export const Route = createFileRoute('/')({
@@ -28,6 +30,8 @@ export const Route = createFileRoute('/')({
 function HomePage() {
   const navigate = useNavigate()
   const history = useHistory()
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const [timeControl, setTimeControl] = useState<TimeControl>('blitz')
   const [roomInput, setRoomInput] = useState('')
   const [roomError, setRoomError] = useState('')
@@ -38,7 +42,7 @@ function HomePage() {
       saveSeat(code, createSeat('host', 'w', timeControl))
       void navigate({ to: '/play/online', search: { room: code } })
     } catch {
-      setRoomError('Could not create a room. Please try again.')
+      setRoomError(text('Could not create a room. Please try again.'))
     }
   }
 
@@ -46,7 +50,7 @@ function HomePage() {
     event.preventDefault()
     const code = parseRoomCode(roomInput)
     if (!code) {
-      setRoomError('Enter a valid six-character room code or invitation link.')
+      setRoomError(text('Enter a valid six-character room code or invitation link.'))
       return
     }
     setRoomError('')
@@ -71,24 +75,21 @@ function HomePage() {
         <section className="mb-9 sm:mb-12">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground">
             <Sparkles className="size-3.5" />
-            CHESS · PLAY · ANALYZE
+            {text('CHESS · PLAY · ANALYZE')}
           </div>
           <h1 className="max-w-3xl text-4xl font-black leading-[1.08] tracking-tight text-balance sm:text-6xl">
-            Every great game
-            <br />
-            starts with <span className="text-primary">one move.</span>
+            {language === 'ru' ? <>Каждая партия<br />начинается с <span className="text-primary">одного хода.</span></> : <>Every great game<br />starts with <span className="text-primary">one move.</span></>}
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Challenge a friend, play Stockfish, or share a board in person. Then
-            review every move and keep improving.
+            {text('Challenge a friend, play Stockfish, or share a board in person. Then review every move and keep improving.')}
           </p>
         </section>
 
         <section className="glass mb-6 flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
-            <p className="font-bold">Time control</p>
+            <p className="font-bold">{text('Time control')}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Applies to new online, bot, and Pass & Play games.
+              {text('Applies to new online, bot, and Pass & Play games.')}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex">
@@ -102,7 +103,7 @@ function HomePage() {
                 className="h-10"
                 onClick={() => setTimeControl(option.value)}
               >
-                {option.label}
+                {text(option.label)}
               </Button>
             ))}
           </div>
@@ -111,10 +112,10 @@ function HomePage() {
         <section aria-labelledby="game-modes-title">
           <div className="mb-5">
             <h2 id="game-modes-title" className="text-xl font-bold tracking-tight sm:text-2xl">
-              Choose your game
+              {text('Choose your game')}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Select a game mode to get started.
+              {text('Select a game mode to get started.')}
             </p>
           </div>
 
@@ -123,15 +124,15 @@ function HomePage() {
               <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <Users className="size-6" />
               </div>
-              <h3 className="text-lg font-bold">Play vs Friend Online</h3>
+              <h3 className="text-lg font-bold">{text('Play vs Friend Online')}</h3>
               <p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">
-                Create a private PeerJS room and invite a friend with a code or link.
+                {text('Create a private PeerJS room and invite a friend with a code or link.')}
               </p>
               <Button className="mt-6 h-11 w-full font-bold" onClick={createOnlineRoom}>
-                Create online game <ArrowRight />
+                {text('Create online game')} <ArrowRight />
               </Button>
               <div className="my-5 border-t border-white/10" />
-              <p className="mb-2 text-sm font-semibold">Join a friend's game</p>
+              <p className="mb-2 text-sm font-semibold">{text("Join a friend's game")}</p>
               <form onSubmit={joinOnlineRoom} className="flex gap-2">
                 <Input
                   value={roomInput}
@@ -139,12 +140,12 @@ function HomePage() {
                     setRoomInput(event.target.value)
                     setRoomError('')
                   }}
-                  placeholder="Room code or invite link"
-                  aria-label="Room code or invitation link"
+                  placeholder={text('Room code or invite link')}
+                  aria-label={text('Room code or invite link')}
                   className="h-10 min-w-0"
                 />
                 <Button type="submit" variant="secondary" className="h-10">
-                  Join
+                  {text('Join')}
                 </Button>
               </form>
               {roomError && (
@@ -158,16 +159,16 @@ function HomePage() {
               <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-white/5 text-foreground">
                 <Bot className="size-6" />
               </div>
-              <h3 className="text-lg font-bold">Bot</h3>
+              <h3 className="text-lg font-bold">{text('Bot')}</h3>
               <p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">
-                Play against Stockfish. Pick your level in the game and test your skills.
+                {text('Play against Stockfish. Pick your level in the game and test your skills.')}
               </p>
               <Button variant="secondary" className="mt-6 h-11 w-full font-bold" onClick={startBot}>
-                Play vs Bot <ArrowRight />
+                {text('Play vs Bot')} <ArrowRight />
               </Button>
               <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
                 <Sparkles className="size-3.5" />
-                Powered by Stockfish
+                {text('Powered by Stockfish')}
               </div>
             </article>
 
@@ -175,16 +176,16 @@ function HomePage() {
               <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-white/5 text-foreground">
                 <Clock3 className="size-6" />
               </div>
-              <h3 className="text-lg font-bold">Pass & Play</h3>
+              <h3 className="text-lg font-bold">{text('Pass & Play')}</h3>
               <p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">
-                Play with another person on the same device, taking turns on one board.
+                {text('Play with another person on the same device, taking turns on one board.')}
               </p>
               <Button variant="secondary" className="mt-6 h-11 w-full font-bold" onClick={startLocal}>
-                Start local game <ArrowRight />
+                {text('Start local game')} <ArrowRight />
               </Button>
               <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
                 <Users className="size-3.5" />
-                Two players · One board
+                {text('Two players · One board')}
               </div>
             </article>
           </div>
@@ -194,14 +195,14 @@ function HomePage() {
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <h2 id="history-title" className="flex items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
-                <History className="size-5 text-muted-foreground" /> Game History
+                <History className="size-5 text-muted-foreground" /> {text('Game History')}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Completed games saved in this browser.
+                {text('Your completed games saved in this browser.')}
               </p>
             </div>
             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs tabular-nums text-muted-foreground">
-              {history.length} games
+              {history.length} {language === 'ru' ? pluralRu(history.length) : 'games'}
             </span>
           </div>
           {history.length === 0 ? (
@@ -209,12 +210,12 @@ function HomePage() {
               <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-white/5">
                 <History className="size-5 text-muted-foreground" />
               </div>
-              <h3 className="font-bold">No games yet</h3>
+              <h3 className="font-bold">{text('No games yet')}</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                Your completed games will appear here. Start a game to build your history.
+                {text('Your completed games will appear here. Start a game to build your history.')}
               </p>
               <Button className="mt-5" onClick={startBot}>
-                Start your first game <ArrowRight />
+                {text('Start your first game')} <ArrowRight />
               </Button>
             </div>
           ) : (
@@ -225,30 +226,55 @@ function HomePage() {
         </section>
 
         <footer className="mt-14 border-t border-white/10 pt-5 text-center text-xs text-muted-foreground">
-          Grandmaster Analyzer · Play smarter. Improve every move.
+          {text('Grandmaster Analyzer')} · {text('Play smarter. Improve every move.')}
         </footer>
       </main>
     </div>
   )
 }
 
+function pluralRu(value: number): string {
+  const n = Math.abs(value) % 100
+  const last = n % 10
+  if (n > 10 && n < 20) return 'партий'
+  if (last > 1 && last < 5) return 'партии'
+  if (last === 1) return 'партия'
+  return 'партий'
+}
+
+function pluralMoves(value: number): string {
+  const n = Math.abs(value) % 100
+  const last = n % 10
+  if (n > 10 && n < 20) return 'ходов'
+  if (last > 1 && last < 5) return 'хода'
+  if (last === 1) return 'ход'
+  return 'ходов'
+}
+
 function HistoryItem({ game }: { game: GameRecord }) {
+  const { language } = useSettings()
+  const text = (value: string) => tr(language, value)
+  const whiteName = game.white === 'White' ? text('White') : game.white
+  const blackName = game.black === 'Black' ? text('Black') : game.black
   const result =
     game.result.winner === null
-      ? 'Draw'
-      : `${game.result.winner === 'w' ? game.white : game.black} won`
+      ? text('Draw')
+      : language === 'ru'
+        ? `Победитель: ${game.result.winner === 'w' ? whiteName : blackName}`
+        : `Winner: ${game.result.winner === 'w' ? whiteName : blackName}`
   const mode =
     game.mode === 'online'
-      ? 'Online'
+      ? (language === 'ru' ? 'Онлайн' : 'Online')
       : game.mode === 'bot'
-        ? 'Bot'
+        ? text('Bot')
         : game.mode === 'local'
-          ? 'Pass & Play'
-          : 'Sample'
-  const date = new Date(game.playedAt).toLocaleDateString(undefined, {
+          ? text('Pass & Play')
+          : text('Sample')
+  const date = new Date(game.playedAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+    localeMatcher: 'best fit',
   })
 
   return (
@@ -262,10 +288,10 @@ function HistoryItem({ game }: { game: GameRecord }) {
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">
-          {game.white} <span className="text-muted-foreground">vs</span> {game.black}
+          {whiteName} <span className="text-muted-foreground">{language === 'ru' ? 'против' : 'vs'}</span> {blackName}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {mode} · {date} · {game.moves.length} moves
+          {mode} · {date} · {game.moves.length} {language === 'ru' ? pluralMoves(game.moves.length) : 'moves'}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

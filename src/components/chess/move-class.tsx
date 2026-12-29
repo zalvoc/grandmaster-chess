@@ -1,11 +1,14 @@
 import type { MoveClass } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
+import { MOVE_CLASS_NAMES } from '@/lib/i18n'
+import { useSettings } from '@/lib/settings'
 
 export const MOVE_CLASSES: Record<
   MoveClass,
   { name: string; symbol: string; color: string }
 > = {
   brilliant: { name: 'Brilliant', symbol: '!!', color: 'var(--brilliant)' },
+  excellent: { name: 'Excellent', symbol: '!', color: 'var(--excellent)' },
   best: { name: 'Best', symbol: '★', color: 'var(--best)' },
   good: { name: 'Good', symbol: '✓', color: 'var(--good)' },
   inaccuracy: { name: 'Inaccuracy', symbol: '?!', color: 'var(--inaccuracy)' },
@@ -23,7 +26,9 @@ export function MoveClassIcon({
   kind: MoveClass
   className?: string
 }) {
-  const { symbol, color, name } = MOVE_CLASSES[kind]
+  const { symbol, color } = MOVE_CLASSES[kind]
+  const { language } = useSettings()
+  const name = MOVE_CLASS_NAMES[language][kind]
   return (
     <svg
       viewBox="0 0 24 24"

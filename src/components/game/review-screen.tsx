@@ -9,6 +9,7 @@ import { ClipboardCopy, FlipVertical2, Pause, Play } from 'lucide-react'
 import { toast } from 'sonner'
 import type { BoardArrow } from '@/components/chess/board'
 import { EvalGraph } from '@/components/chess/eval-graph'
+import { OpeningLabel } from '@/components/chess/opening-label'
 import {
   MOVE_CLASSES,
   MOVE_CLASS_ORDER,
@@ -40,6 +41,7 @@ import type {
 import { analysis as analysisService } from '@/lib/engine/analysis'
 import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
+import { MOVE_CLASS_NAMES, localizeSan, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { BoardStage } from './board-stage'
 import { EngineNotice } from './engine-notice'
@@ -74,7 +76,8 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
       record.evals,
     )
   }, [plies, record.evals])
-  const { arrows: showArrows } = useSettings()
+  const { arrows: showArrows, language } = useSettings()
+  const text = (value: string) => tr(language, value)
   const [view, setView] = useState(0)
   const [flipped, setFlipped] = useState(record.userColor === 'b')
   const [playing, setPlaying] = useState(false)
@@ -120,9 +123,9 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
   const copyPgn = async () => {
     try {
       await navigator.clipboard.writeText(toPgn(record))
-      toast.success('PGN copied')
+      toast.success(text('PGN copied'))
     } catch {
-      toast.error('Your browser blocked copying. Allow clipboard access and try again.')
+      toast.error(text('Your browser blocked copying. Allow clipboard access and try again.'))
     }
   }
 
@@ -136,7 +139,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
           onClick={() => void copyPgn()}
         >
           <ClipboardCopy />
-          <span className="max-sm:sr-only">Copy PGN</span>
+          <span className="max-sm:sr-only">{text('Copy PGN')}</span>
         </Button>
       </SiteHeader>
       <main className="stage">
@@ -169,8 +172,8 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
             >
               <Button
                 variant="secondary"
-                aria-label={playing ? 'Pause' : 'Play through the game'}
-                title={playing ? 'Pause' : 'Play through the game'}
+                aria-label={playing ? text('Pause') : text('Play through the game')}
+                title={playing ? text('Pause') : text('Play through the game')}
                 onClick={() => {
                   if (!playing && view === last) setView(0)
                   setPlaying(!playing)
@@ -185,8 +188,8 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
               </Button>
               <Button
                 variant="secondary"
-                aria-label="Flip board"
-                title="Flip board (F)"
+                aria-label={text('Flip board')}
+                title={text('Flip board (F)')}
                 onClick={() => setFlipped(!flipped)}
                 className="h-10 flex-1 px-0"
               >
@@ -202,18 +205,18 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
               before={before}
               current={current}
               fen={ply?.after ?? START_FEN}
-              summary={`${resultScore(record.result)} · ${describeResult(record.result)}`}
+              summary={`${resultScore(record.result)} · ${language === 'ru' ? (record.result.reason === 'timeout' ? 'Поражение по времени' : record.result.winner === null ? 'Ничья' : record.result.reason === 'checkmate' ? 'Мат' : 'Партия завершена') : describeResult(record.result)}`}
+              language={language}
             />
             <label className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span>
-                Arrows: <span className="font-semibold text-best">green</span>{' '}
-                is the stronger move,{' '}
-                <span className="font-semibold text-foreground">white</span> the
-                best reply
+                {text('Arrows:')} <span className="font-semibold text-best">{text('green')}</span>{' '}
+                {text('is the stronger move,')}{' '}
+                <span className="font-semibold text-foreground">{text('white')}</span> {text('the best reply')}
               </span>
               <Switch
                 checked={showArrows}
-                aria-label="Show best-move arrows"
+                aria-label={text('Show best-move arrows')}
                 onCheckedChange={(checked) =>
                   updateSettings({ arrows: checked })
                 }
@@ -223,7 +226,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
             {!progress.complete && status !== 'error' && (
               <div className="space-y-1.5" role="status">
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  Analysed {progress.done} of {progress.total} positions
+                  {text('Analysed')} {progress.done} / {progress.total} {text('positions')}
                 </p>
                 <Progress
                   value={(progress.done / progress.total) * 100}
@@ -244,6 +247,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
             />
           </div>
 
+          <OpeningLabel plies={plies} />
           <MoveList
             plies={plies}
             verdicts={verdicts}
@@ -262,7 +266,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
   )
 }
 
-/** Explains the move on the board in a sentence, with the engine's line. */
+/** A grandmaster-style coach with explanations grounded in the engine verdict. */
 function Coach({
   ply,
   verdict,
@@ -270,13 +274,15 @@ function Coach({
   current,
   fen,
   summary,
+  language,
 }: {
   ply?: Ply
-  verdict?: MoveVerdict
-  before?: PositionEval
-  current?: PositionEval
+  verdict: MoveVerdict | undefined
+  before: PositionEval | undefined
+  current: PositionEval | undefined
   fen: string
   summary: string
+  language: 'ru' | 'en'
 }) {
   const missed = missedMove(verdict, before)
   const better = ply && missed ? uciToSan(ply.before, [missed])[0] : undefined
@@ -284,73 +290,138 @@ function Coach({
     () => (current ? uciToSan(fen, current.pv.slice(0, 6)) : []),
     [fen, current],
   )
+  const text = (value: string) => tr(language, value)
+  const explanation = ply
+    ? explainCoach(ply, verdict, before, current, better, language)
+    : language === 'ru'
+      ? `Результат партии: ${summary}. Я прослежу за планами обеих сторон. Выберите ход в списке, чтобы увидеть подробный разбор, оценку движка и сильнейшее продолжение.`
+      : `Game result: ${summary}. I will track both sides’ plans. Select a move to see a detailed explanation, the engine evaluation, and the strongest continuation.`
 
   return (
-    <div className="min-h-[5.5rem] space-y-2">
-      {ply ? (
-        <div className="flex items-center gap-3">
-          {verdict ? (
-            <MoveClassIcon kind={verdict.label} className="size-9" />
-          ) : (
-            <span className="size-9 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-lg leading-tight font-bold">
-              {ply.san}
-              {verdict && (
-                <span
-                  className="ml-2"
-                  style={{ color: MOVE_CLASSES[verdict.label].color }}
-                >
-                  {MOVE_CLASSES[verdict.label].name}
-                </span>
+    <section className="coach-card rounded-xl border border-primary/20 bg-gradient-to-br from-primary/[0.10] via-card to-card p-3.5 shadow-sm" aria-label={text('Coach Review')}>
+      <div className="mb-2 flex items-center gap-2.5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full border border-amber-300/30 bg-[radial-gradient(circle_at_35%_25%,#f6d69a,#8e5e36_68%,#422d22)] text-lg shadow-inner" aria-hidden="true">♟</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.65rem] font-bold uppercase tracking-[0.16em] text-primary">{text('Coach Review')}</p>
+          <p className="text-sm font-bold">{text('GM Coach')}</p>
+        </div>
+        {verdict && ply && (
+          <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-2.5 py-1 text-[0.68rem] font-semibold" style={{ color: MOVE_CLASSES[verdict.label].color }}>
+            <MoveClassIcon kind={verdict.label} className="size-4" />
+            {MOVE_CLASS_NAMES[language][verdict.label]}
+          </span>
+        )}
+      </div>
+      <div className="rounded-lg border border-white/10 bg-background/60 p-3">
+        {ply ? (
+          <div className="flex items-start gap-2">
+            <span className="mt-0.5 font-mono text-sm font-bold text-primary">{localizeSan(ply.san, language)}</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm leading-relaxed text-foreground/90">{explanation}</p>
+              {current && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {language === 'ru' ? 'Оценка после хода:' : 'Evaluation after the move:'}{' '}
+                  <strong className="font-mono text-foreground">{formatScore(current.score)}</strong>
+                </p>
               )}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {explain(ply, verdict, before, better)}
-            </p>
+            </div>
           </div>
-          {current && (
-            <span className="self-start rounded-md bg-white/10 px-2 py-1 font-mono text-xs font-bold">
-              {formatScore(current.score)}
-            </span>
-          )}
-        </div>
-      ) : (
-        <div>
-          <p className="text-lg leading-tight font-bold">{summary}</p>
-          <p className="text-sm text-muted-foreground">
-            Step through with the arrow keys or the buttons.
-          </p>
-        </div>
-      )}
+        ) : (
+          <p className="text-sm leading-relaxed text-foreground/90">{explanation}</p>
+        )}
+      </div>
       {line.length > 0 && (
-        <p className="truncate text-xs text-muted-foreground">
-          Best line: <span className="text-foreground">{line.join(' ')}</span>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {language === 'ru' ? 'Продолжение по движку:' : 'Engine continuation:'}{' '}
+          <span className="font-mono font-semibold text-foreground">{line.map((move) => localizeSan(move, language)).join(' ')}</span>
         </p>
       )}
-    </div>
+    </section>
   )
 }
 
-function explain(
+function explainCoach(
   ply: Ply,
   verdict: MoveVerdict | undefined,
   before: PositionEval | undefined,
+  after: PositionEval | undefined,
   better: string | undefined,
+  language: 'ru' | 'en',
 ): string {
-  if (!verdict || !before) return 'Waiting for the engine.'
-  if (ply.san.endsWith('#')) return 'Checkmate.'
-  if (verdict.label === 'brilliant')
-    return 'Gives up material, and it’s the strongest move here.'
-  if (!better)
-    return ply.uci === before.best
-      ? 'The engine’s first choice.'
-      : 'As strong as the engine’s first choice.'
+  if (!verdict || !before) {
+    return language === 'ru'
+      ? 'Движок ещё анализирует эту позицию. Как только расчёт завершится, здесь появится объяснение и лучший ход.'
+      : 'The engine is still analysing this position. The explanation and best move will appear when the calculation finishes.'
+  }
+  if (ply.san.endsWith('#')) {
+    return language === 'ru'
+      ? 'Матовая атака! Король соперника не может избежать шаха. Ход завершает партию и является решающим тактическим финалом.'
+      : 'A mating attack! The opposing king cannot escape check. This move ends the game with a decisive tactical finish.'
+  }
+
+  const move = better ? localizeSan(better, language) : null
+  const moveHint = move
+    ? language === 'ru'
+      ? ` Сильнее было сыграть ${move}: этот ход сохранял лучший баланс фигур и инициативу.`
+      : ` The stronger choice was ${move}, preserving the best balance of material and initiative.`
+    : ''
+  const event = ply.captured
+    ? language === 'ru'
+      ? ' Вы забрали фигуру соперника — важно было проверить, не возникает ли ответная тактика.'
+      : ' You captured an opponent’s piece; it was important to check for a tactical reply.'
+    : ply.san.endsWith('+')
+      ? language === 'ru'
+        ? ' Ход с шахом заставляет соперника отвечать и ограничивает его выбор.'
+        : ' The check forces a response and narrows the opponent’s choices.'
+      : ''
+
   const sign = ply.color === 'w' ? 1 : -1
-  if (isMateScore(before.score) && before.score * sign > 0)
-    return `${better} would have forced checkmate.`
-  return `${better} was stronger by ${(verdict.loss / 100).toFixed(1)}.`
+  const beforeForMover = before.score * sign
+  const afterForMover = after ? after.score * sign : beforeForMover
+  const missedWin = beforeForMover >= 600 && afterForMover <= 250
+  const missedMate = isMateScore(before.score * sign) && (!after || !isMateScore(after.score * sign))
+  const lossNote = verdict.loss >= 50
+    ? language === 'ru'
+      ? ` Потеря оценки относительно лучшего хода — около ${(verdict.loss / 100).toFixed(1)} пешки.`
+      : ` The move gives up about ${(verdict.loss / 100).toFixed(1)} pawns of engine evaluation compared with the best move.`
+    : ''
+  if ((missedWin || missedMate) && move) {
+    return language === 'ru'
+      ? `${missedMate ? 'Вы упустили форсированный мат.' : 'Вы упустили практически выигранную позицию.'} Stockfish показывал продолжение ${move}. После сыгранного хода преимущество резко уменьшилось. Пересмотрите форсированные варианты и безопасность короля.${lossNote}`
+      : `${missedMate ? 'A forced mate was missed.' : 'A near-winning position slipped away.'} Stockfish indicated ${move}. The played move sharply reduced the advantage. Recheck forcing lines and king safety.${lossNote}`
+  }
+
+  switch (verdict.label) {
+    case 'brilliant':
+      return language === 'ru'
+        ? `Бриллиантовое решение: движок подтверждает точность этого тактического замысла. Жертва материала оправдана конкретной активностью и форсированным продолжением — здесь важны расчёт вариантов и безопасность короля.${event}`
+        : `A brilliant decision: the engine confirms the precision of this tactical idea. The material investment is justified by activity and a forcing continuation — accurate calculation and king safety are the key points.${event}`
+    case 'excellent':
+      return language === 'ru'
+        ? `Отличный ход, практически не уступающий первому выбору движка. Вы сохраняете инициативу и не даёте сопернику получить удобную контригру.${event}`
+        : `An excellent move, very close to the engine’s top choice. You keep the initiative and deny your opponent comfortable counterplay.${event}`
+    case 'best':
+      return language === 'ru'
+        ? `Лучший ход по оценке Stockfish. Он точно соответствует требованиям позиции: улучшает взаимодействие фигур и сохраняет найденное преимущество.${event}`
+        : `The engine’s best move. It meets the position’s demands precisely, improves piece coordination, and preserves the available advantage.${event}`
+    case 'good':
+      return language === 'ru'
+        ? `Хорошее практическое решение. Оно сохраняет устойчивую позицию, хотя у движка есть более точный способ усилить давление.${moveHint}${event}`
+        : `A sound practical choice. It keeps the position stable, although the engine sees a more precise way to increase the pressure.${moveHint}${event}`
+    case 'inaccuracy':
+      return language === 'ru'
+        ? `Небольшая неточность: вы упустили часть преимущества или позволили сопернику упростить игру. Проверьте безопасность фигур и контроль над центром.${lossNote}${moveHint}${event}`
+        : `A small inaccuracy: some of the advantage has slipped away, or the opponent has been allowed to simplify. Recheck piece safety and central control.${lossNote}${moveHint}${event}`
+    case 'mistake':
+      return language === 'ru'
+        ? `Серьёзная ошибка. Ход ухудшил оценку и ослабил вашу позицию. Ищите форсированные ответы соперника: угрозы фигурам, связки и тактические удары по королю.${lossNote}${moveHint}${event}`
+        : `A serious mistake. The move worsens the evaluation and weakens your position. Look for forcing replies: attacks on loose pieces, pins, and tactical threats against the king.${lossNote}${moveHint}${event}`
+    case 'blunder':
+      return language === 'ru'
+        ? `Зевок: после этого решения соперник получает сильную тактическую возможность, а ваше преимущество резко сокращается. Проверьте висящие фигуры, вилки, связки и открытые линии к королю.${lossNote}${moveHint}${event}`
+        : `A blunder: this decision gives the opponent a strong tactical opportunity and sharply reduces your advantage. Check for loose pieces, forks, pins, and open lines toward your king.${lossNote}${moveHint}${event}`
+  }
+  return language === 'ru' ? 'Перепроверьте угрозы соперника и безопасность фигур.' : 'Recheck the opponent’s threats and the safety of your pieces.'
 }
 
 function Summary({
@@ -362,6 +433,7 @@ function Summary({
   verdicts: (MoveVerdict | undefined)[]
   accuracy: Record<Color, number | null>
 }) {
+  const { language } = useSettings()
   const count = (color: Color, kind: string) =>
     verdicts.filter((v, i) => v?.label === kind && plies[i].color === color)
       .length
@@ -376,7 +448,7 @@ function Summary({
       )}
     >
       <p className="text-xs font-medium opacity-75">
-        {color === 'w' ? 'White' : 'Black'} accuracy
+        {language === 'ru' ? (color === 'w' ? 'Точность белых' : 'Точность чёрных') : (color === 'w' ? 'White accuracy' : 'Black accuracy')}
       </p>
       <p className="text-2xl font-extrabold tracking-tight tabular-nums">
         {accuracy[color] === null ? '–' : `${accuracy[color].toFixed(1)}%`}
@@ -385,7 +457,7 @@ function Summary({
   )
 
   return (
-    <section aria-label="Accuracy" className="space-y-3 border-b p-4">
+    <section aria-label={language === 'ru' ? 'Точность' : 'Accuracy'} className="space-y-3 border-b p-4">
       <div className="grid grid-cols-2 gap-2">
         {figure('w')}
         {figure('b')}
@@ -401,7 +473,7 @@ function Summary({
             </span>
             <span className="flex items-center justify-center gap-2 text-muted-foreground">
               <MoveClassIcon kind={kind} className="size-4" />
-              {MOVE_CLASSES[kind].name}
+              {MOVE_CLASS_NAMES[language][kind]}
             </span>
             <span
               className="text-right font-semibold"
