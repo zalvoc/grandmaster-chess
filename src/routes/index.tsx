@@ -17,8 +17,9 @@ import { TIME_CONTROL_OPTIONS } from '@/lib/chess/clock'
 import type { GameRecord } from '@/lib/chess/types'
 import { botDraft, localDraft } from '@/lib/drafts'
 import { useHistory } from '@/lib/history'
-import { useSettings } from '@/lib/settings'
+import { getSettings, updateSettings, useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
+import { BOT_DIFFICULTY_OPTIONS, nearestBotDifficultyLevel } from '@/lib/engine/bot-difficulty'
 import { createRoomCode, createSeat, parseRoomCode, saveSeat } from '@/lib/online/room'
 
 export const Route = createFileRoute('/')({
@@ -33,6 +34,9 @@ function HomePage() {
   const { language } = useSettings()
   const text = (value: string) => tr(language, value)
   const [timeControl, setTimeControl] = useState<TimeControl>('blitz')
+  const [selectedBotLevel, setSelectedBotLevel] = useState<number>(
+    () => nearestBotDifficultyLevel(getSettings().botLevel),
+  )
   const [roomInput, setRoomInput] = useState('')
   const [roomError, setRoomError] = useState('')
 
@@ -58,8 +62,14 @@ function HomePage() {
   }
 
   const startBot = () => {
+    // The chosen difficulty is sent in the URL and saved as the next default.
+    // Clearing the previous draft ensures a fresh game uses this selection.
     botDraft.set(null)
-    void navigate({ to: '/play/bot', search: { time: timeControl } })
+    updateSettings({ botLevel: selectedBotLevel })
+    void navigate({
+      to: '/play/bot',
+      search: { time: timeControl, level: selectedBotLevel },
+    })
   }
 
   const startLocal = () => {
@@ -161,9 +171,42 @@ function HomePage() {
               </div>
               <h3 className="text-lg font-bold">{text('Bot')}</h3>
               <p className="mt-2 min-h-12 text-sm leading-relaxed text-muted-foreground">
-                {text('Play against Stockfish. Pick your level in the game and test your skills.')}
+                {text('Play against Stockfish. Choose the strength before the game starts.')}
               </p>
-              <Button variant="secondary" className="mt-6 h-11 w-full font-bold" onClick={startBot}>
+              <div className="mt-5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{text('Bot difficulty')}</p>
+                  <span className="text-[0.7rem] text-muted-foreground">{text('Approximate rating')}</span>
+                </div>
+                <div role="group" aria-label={text('Bot difficulty')} className="grid grid-cols-2 gap-2">
+                  {BOT_DIFFICULTY_OPTIONS.map((option, index) => {
+                    const selected = selectedBotLevel === option.level
+                    const rating = language === 'ru' ? option.rating.ru : option.rating.en
+                    return (
+                      <button
+                        key={option.name}
+                        type="button"
+                        aria-label={`${text(option.name)} · ${rating}`}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedBotLevel(option.level)
+                          updateSettings({ botLevel: option.level })
+                        }}
+                        className={`flex min-h-[3.55rem] flex-col items-start justify-center rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${index === BOT_DIFFICULTY_OPTIONS.length - 1 ? 'col-span-2' : ''} ${selected ? 'border-primary bg-primary/10 ring-1 ring-primary/40' : 'border-white/10 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.05]'}`}
+                      >
+                        <span className="text-sm font-semibold">{text(option.name)}</span>
+                        <span className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                          {rating}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="min-h-9 text-xs leading-relaxed text-muted-foreground">
+                  {text(BOT_DIFFICULTY_OPTIONS.find((option) => option.level === selectedBotLevel)?.description ?? BOT_DIFFICULTY_OPTIONS[1].description)}
+                </p>
+              </div>
+              <Button variant="secondary" className="mt-3 h-11 w-full font-bold" onClick={startBot}>
                 {text('Play vs Bot')} <ArrowRight />
               </Button>
               <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">

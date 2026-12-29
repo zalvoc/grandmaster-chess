@@ -10,12 +10,13 @@ import { botDraft, newBotDraft } from '@/lib/drafts'
 import { BOT_LEVELS, chooseBotMove, shouldBotAcceptDraw } from '@/lib/engine/bot'
 import { GameClock, parseTimeControl } from '@/lib/chess/clock'
 import { GameModel, useGame } from '@/lib/game-model'
-import { getSettings, useSettings } from '@/lib/settings'
+import { useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
 
 export const Route = createFileRoute('/play/bot')({
   validateSearch: (search: Record<string, unknown>) => ({
     time: parseTimeControl(search.time),
+    level: parseBotLevel(search.level),
   }),
   ssr: false,
   head: () => ({
@@ -29,10 +30,18 @@ export const Route = createFileRoute('/play/bot')({
 const MIN_THINKING_TIME = 550
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+function parseBotLevel(value: unknown): number {
+  if (typeof value !== 'number' && typeof value !== 'string') return 2
+  const level = Number(value)
+  return Number.isInteger(level) && level >= 0 && level < BOT_LEVELS.length
+    ? level
+    : 2
+}
+
 function BotGame() {
-  const { time } = Route.useSearch()
+  const { time, level: requestedLevel } = Route.useSearch()
   const [draft, setDraft] = useState(
-    () => botDraft.get() ?? newBotDraft(getSettings().botLevel, 'w', time),
+    () => botDraft.get() ?? newBotDraft(requestedLevel, 'w', time),
   )
   const [model] = useState(() => new GameModel(draft.moves, draft.id))
   const [clock] = useState(
