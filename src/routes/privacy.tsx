@@ -97,8 +97,8 @@ function PrivacyPage() {
             <h2 className="text-lg font-bold">{ru ? 'Как удалить локальные данные' : 'How to remove local data'}</h2>
             <p className="mt-2 text-muted-foreground">
               {ru
-                ? 'Откройте настройки сайта в браузере и очистите данные Grandmaster Analyzer (Site data / Cookies and site data). Это удалит сохранённый профиль, настройки, историю и прогресс на этом устройстве. Облачный профиль можно удалить через поддержку проекта; перед публичным запуском будет добавлена самостоятельная процедура удаления аккаунта.'
-                : 'Open this site’s browser settings and clear Grandmaster Analyzer site data (Site data / Cookies and site data). This removes the saved profile, settings, history and progress from this device. Cloud profile deletion is available through project support; a self-service account deletion process will be added before public launch.'}
+                ? 'Откройте настройки сайта в браузере и очистите данные Grandmaster Analyzer (Site data / Cookies and site data). Это удалит сохранённый профиль, настройки, историю и прогресс на этом устройстве. Самостоятельное удаление облачного аккаунта пока не реализовано. Перед широким публичным запуском необходимо добавить процедуру удаления аккаунта и контакт оператора проекта.'
+                : 'Open this site’s browser settings and clear Grandmaster Analyzer site data (Site data / Cookies and site data). This removes the saved profile, settings, history and progress from this device. Self-service cloud account deletion is not implemented yet. An account deletion process and project operator contact must be added before a broad public launch.'}
             </p>
           </section>
         </div>
