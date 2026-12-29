@@ -102,3 +102,12 @@ export function addAchievementProgress(metric: AchievementMetric, eventId: strin
 export function achievementProgress(achievement: AchievementDefinition, state: AchievementState): number {
   return Math.min(achievement.goal, state.progress[achievement.metric] ?? 0)
 }
+
+
+/** Replace local achievement progress with the authenticated player's cloud snapshot. */
+export function replaceAchievementState(raw: unknown): void {
+  const parsed = stateSchema.parse(raw)
+  const progress: Partial<Record<AchievementMetric, number>> = {}
+  for (const metric of metrics) progress[metric] = parsed.progress[metric] ?? 0
+  store.set({ progress, unlocked: parsed.unlocked, processed: parsed.processed as AchievementState['processed'] })
+}
