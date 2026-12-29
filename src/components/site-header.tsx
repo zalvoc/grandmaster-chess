@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Settings, Volume2, VolumeX, UserRound, Trophy, BookOpen, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,10 +21,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
 import { Progress } from '@/components/ui/progress'
-import { ACHIEVEMENTS, achievementProgress, useAchievements } from '@/lib/achievements'
+import { ACHIEVEMENTS, achievementProgress, replaceAchievementState, useAchievements } from '@/lib/achievements'
 import { useHistory } from '@/lib/history'
 import { identifyOpening } from '@/lib/chess/openings'
 import { replay } from '@/lib/chess/game'
+import { AccountPanel } from '@/components/account-panel'
+import { readCloudProfile, useCloudAccount, writeCloudProfile } from '@/lib/cloud-account'
+import type { PlayerProfile } from '@/lib/player-profile'
 
 const boardThemes = [
   { value: 'classic', label: 'Classic green · Chess.com', colors: ['#eeeed2', '#769656'] },
@@ -101,9 +104,45 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   const profile = usePlayerProfile()
   const achievementState = useAchievements()
   const games = useHistory()
+  const cloudAccount = useCloudAccount()
+  const [cloudReadySessionKey, setCloudReadySessionKey] = useState<string | null>(null)
   const currentRating = profile.ratings.blitz
   const displayName = settings.name || profile.nickname || (language === 'ru' ? 'Игрок' : 'Player')
   const text = (value: string) => tr(language, value)
+
+  useEffect(() => {
+    if (!cloudAccount.user || !cloudAccount.accessToken) return
+    let active = true
+    const load = async () => {
+      try {
+        const remote = await readCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!)
+        if (remote && active) {
+          updatePlayerProfile(remote.profile as Partial<PlayerProfile>)
+          replaceAchievementState(remote.achievements)
+          const remoteNickname = (remote.profile as Partial<PlayerProfile>).nickname
+          if (typeof remoteNickname === 'string') updateSettings({ name: remoteNickname })
+        } else if (active) {
+          await writeCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!, profile.nickname, { profile, achievements: achievementState })
+        }
+      } catch {
+        // Keep local play available when the cloud service is temporarily unavailable.
+      } finally {
+        if (active) setCloudReadySessionKey(`${cloudAccount.user!.id}:${cloudAccount.accessToken!}`)
+      }
+    }
+    void load()
+    return () => { active = false }
+    // Load the cloud snapshot once per authenticated session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudAccount.user?.id, cloudAccount.accessToken])
+
+  useEffect(() => {
+    if (!cloudAccount.user || !cloudAccount.accessToken || cloudReadySessionKey !== `${cloudAccount.user.id}:${cloudAccount.accessToken}`) return
+    const timeout = window.setTimeout(() => {
+      void writeCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!, profile.nickname, { profile, achievements: achievementState })
+    }, 700)
+    return () => window.clearTimeout(timeout)
+  }, [cloudAccount.user, cloudAccount.accessToken, cloudReadySessionKey, profile, achievementState])
   const openingStats = useMemo(() => {
     const groups = new Map<string, { white: { games: number; wins: number }; black: { games: number; wins: number } }>()
     for (const game of games) {
@@ -154,8 +193,9 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
           <DialogContent className="max-h-[88dvh] max-w-2xl overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-primary" /> {text('Player profile')}</DialogTitle>
-              <DialogDescription>{text('Your ratings and training statistics are stored in this browser.')}</DialogDescription>
+              <DialogDescription>{language === 'ru' ? 'Профиль хранится на устройстве и синхронизируется с аккаунтом после входа.' : 'Your profile is stored locally and synced to your account when signed in.'}</DialogDescription>
             </DialogHeader>
+            <AccountPanel language={language} account={cloudAccount} />
             <Tabs defaultValue="overview" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="overview">{text('Overview')}</TabsTrigger>
