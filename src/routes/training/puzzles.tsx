@@ -184,7 +184,7 @@ function PuzzlesPage() {
                 <div><p className="text-xs text-muted-foreground">{tab === 'classic' ? `${text('Puzzle')} ${cursor + 1} / ${list.length}` : text('Position from your game')}</p><h2 className="mt-1 font-bold">{puzzle.source === 'classic' && language === 'ru' ? puzzle.titleRu ?? puzzle.title : puzzle.title}</h2></div>
                 <span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-muted-foreground">{motifLabel(puzzle.motif)}</span>
               </div>
-              <div className="mx-auto w-full max-w-[38rem]">
+              <div className="mx-auto w-full max-w-[520px] aspect-square shrink-0">
                 <Board
                   pieces={pieces}
                   orientation={puzzle.side}

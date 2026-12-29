@@ -252,6 +252,7 @@ export function Board({
       data-piece-style={pieceStyle}
       data-coordinates={settings.coordinates}
       data-animation={settings.moveAnimation}
+      style={{ width: 'var(--board, 100%)' }}
       role={interactive ? 'application' : 'img'}
       aria-label={
         interactive
@@ -269,7 +270,7 @@ export function Board({
       onFocus={() => setKeyboard(true)}
       onBlur={() => setKeyboard(false)}
       className={cn(
-        'chess-board relative size-(--board) rounded-md shadow-[0_1.5rem_3rem_-1.25rem_rgb(0_0_0/0.65)] outline-none select-none',
+        'chess-board relative w-full aspect-square shrink-0 rounded-md shadow-[0_1.5rem_3rem_-1.25rem_rgb(0_0_0/0.65)] outline-none select-none',
         interactive && 'touch-none',
       )}
     >

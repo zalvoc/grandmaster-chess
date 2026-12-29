@@ -181,7 +181,7 @@ function OpeningTrainerPage() {
 
           <section className="glass rounded-2xl p-3 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-2 px-1"><div><p className="text-xs text-muted-foreground">{text('Theory training')}</p><h2 className="font-bold">{userColor === 'w' ? text('Play as White') : text('Play as Black')}</h2></div><span className="rounded-full border border-white/10 px-2.5 py-1 text-xs tabular-nums text-muted-foreground">{Math.min(plyIndex, opening.sans.length)} / {opening.sans.length}</span></div>
-            <div className="mx-auto w-full max-w-[38rem]">
+            <div className="mx-auto w-full max-w-[520px] aspect-square shrink-0">
               <Board pieces={pieces} orientation={userColor} positionKey={`${opening.id}:${userColor}:${fen}`} check={checkedKing(fen)} hintSquare={wrongMove && expectedMove ? expectedMove.from : null} arrows={arrows} moves={userToMove && !finished ? moves : new Map()} onMove={playUserMove} label={text('Opening training board')} />
             </div>
             <div className={`mt-4 rounded-xl border p-4 ${wrongMove ? 'border-inaccuracy/40 bg-inaccuracy/5' : finished ? 'border-primary/40 bg-primary/10' : 'border-white/10 bg-white/[0.025]'}`} role="status" aria-live="polite">
