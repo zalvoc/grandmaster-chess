@@ -3,6 +3,7 @@ import type { MoveClass } from '@/lib/chess/types'
 export type Language = 'ru' | 'en'
 
 const RU: Record<string, string> = {
+  'Privacy': 'Конфиденциальность',
   'Endgame progress': 'Прогресс эндшпилей',
   'Endgame idea': 'Идея окончания',
   'Endgame catalogue': 'Каталог окончаний',
