@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Settings, Volume2, VolumeX, UserRound, Trophy, BookOpen, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,9 @@ import { useHistory } from '@/lib/history'
 import { identifyOpening } from '@/lib/chess/openings'
 import { replay } from '@/lib/chess/game'
 import { AccountPanel } from '@/components/account-panel'
+import { readCloudProfile, useCloudAccount, writeCloudProfile } from '@/lib/cloud-account'
+import { replaceAchievementState } from '@/lib/achievements'
+import type { PlayerProfile } from '@/lib/player-profile'
 
 const boardThemes = [
   { value: 'classic', label: 'Classic green · Chess.com', colors: ['#eeeed2', '#769656'] },
@@ -102,9 +105,43 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   const profile = usePlayerProfile()
   const achievementState = useAchievements()
   const games = useHistory()
+  const cloudAccount = useCloudAccount()
+  const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null)
   const currentRating = profile.ratings.blitz
   const displayName = settings.name || profile.nickname || (language === 'ru' ? 'Игрок' : 'Player')
   const text = (value: string) => tr(language, value)
+
+  useEffect(() => {
+    if (!cloudAccount.user || !cloudAccount.accessToken) return
+    let active = true
+    const load = async () => {
+      try {
+        const remote = await readCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!)
+        if (remote && active) {
+          updatePlayerProfile(remote.profile as Partial<PlayerProfile>)
+          replaceAchievementState(remote.achievements)
+        } else if (active) {
+          await writeCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!, profile.nickname, { profile, achievements: achievementState })
+        }
+      } catch {
+        // Keep local play available when the cloud service is temporarily unavailable.
+      } finally {
+        if (active) setCloudReadyUserId(cloudAccount.user!.id)
+      }
+    }
+    void load()
+    return () => { active = false }
+    // Load the cloud snapshot once per authenticated session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudAccount.user?.id, cloudAccount.accessToken])
+
+  useEffect(() => {
+    if (!cloudAccount.user || !cloudAccount.accessToken || cloudReadyUserId !== cloudAccount.user.id) return
+    const timeout = window.setTimeout(() => {
+      void writeCloudProfile(cloudAccount.user!.id, cloudAccount.accessToken!, profile.nickname, { profile, achievements: achievementState })
+    }, 700)
+    return () => window.clearTimeout(timeout)
+  }, [cloudAccount.user, cloudAccount.accessToken, cloudReadyUserId, profile, achievementState])
   const openingStats = useMemo(() => {
     const groups = new Map<string, { white: { games: number; wins: number }; black: { games: number; wins: number } }>()
     for (const game of games) {
@@ -157,7 +194,7 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
               <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-primary" /> {text('Player profile')}</DialogTitle>
               <DialogDescription>{language === 'ru' ? 'Профиль хранится на устройстве и синхронизируется с аккаунтом после входа.' : 'Your profile is stored locally and synced to your account when signed in.'}</DialogDescription>
             </DialogHeader>
-            <AccountPanel language={language} />
+            <AccountPanel language={language} account={cloudAccount} />
             <Tabs defaultValue="overview" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="overview">{text('Overview')}</TabsTrigger>
