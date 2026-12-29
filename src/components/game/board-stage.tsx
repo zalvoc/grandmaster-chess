@@ -38,6 +38,10 @@ export function BoardStage({
   arrows,
   moves,
   onMove,
+  premoveColor,
+  onPremove,
+  premoveMove,
+  initialFen,
 }: {
   plies: Ply[]
   view: number
@@ -56,12 +60,16 @@ export function BoardStage({
   arrows?: BoardArrow[]
   moves?: Map<Square, LegalMove[]>
   onMove?: (uci: string) => void
+  premoveColor?: Color | null
+  onPremove?: (uci: string) => void
+  premoveMove?: string | null
+  initialFen?: string
 }) {
   const { language } = useSettings()
   const text = (value: string) => tr(language, value)
-  const snapshots = useMemo(() => boardSnapshots(plies), [plies])
+  const snapshots = useMemo(() => boardSnapshots(plies, initialFen), [plies, initialFen])
   const ply = plies[view - 1]
-  const fen = ply?.after ?? START_FEN
+  const fen = ply?.after ?? initialFen ?? START_FEN
   const check = useMemo(() => checkedKing(fen), [fen])
   const material = useMemo(
     () => materialSummary(plies.slice(0, view)),
@@ -133,6 +141,9 @@ export function BoardStage({
           arrows={arrows}
           moves={moves}
           onMove={onMove}
+          premoveColor={premoveColor}
+          onPremove={onPremove}
+          premoveMove={premoveMove}
           label={language === 'ru' ? `Шахматная доска, ${ply ? `после хода ${text(ply.color === 'w' ? 'White' : 'Black')} ${localizeSan(ply.san, language)}` : text('Starting position')}` : `Chess board, ${ply ? `after ${ply.color === 'w' ? 'White' : 'Black'} played ${ply.san}` : 'starting position'}`}
         />
       </div>

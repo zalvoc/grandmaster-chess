@@ -13,6 +13,8 @@ import type { Color } from '@/lib/chess/types'
 import { OPENING_TRAINING_LINES } from '@/lib/opening-trainer-data'
 import { useOpeningProgress, setOpeningProgress } from '@/lib/opening-progress'
 import { markPracticeDay } from '@/lib/player-profile'
+import { addAchievementProgress } from '@/lib/achievements'
+import { showAchievementToasts } from '@/lib/achievement-toast'
 import { useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
 
@@ -97,6 +99,7 @@ function OpeningTrainerPage() {
       if (nextIndex >= opening.sans.length) {
         setFinished(true)
         markPracticeDay()
+        showAchievementToasts(addAchievementProgress('masteredOpenings', progressKey), language)
       }
     }, 550)
     return () => clearTimeout(timer)
@@ -125,6 +128,7 @@ function OpeningTrainerPage() {
     if (nextIndex >= opening.sans.length) {
       setFinished(true)
       markPracticeDay()
+      showAchievementToasts(addAchievementProgress('masteredOpenings', progressKey), language)
     }
   }
 

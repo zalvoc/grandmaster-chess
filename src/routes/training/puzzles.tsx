@@ -13,6 +13,8 @@ import type { Color, Square } from '@/lib/chess/types'
 import { tr } from '@/lib/i18n'
 import { deleteMistakePuzzle, useMistakePuzzles } from '@/lib/mistake-puzzles'
 import { markPracticeDay, updatePuzzleRating, usePlayerProfile } from '@/lib/player-profile'
+import { addAchievementProgress } from '@/lib/achievements'
+import { showAchievementToasts } from '@/lib/achievement-toast'
 import { CLASSIC_PUZZLES } from '@/lib/tactical-puzzles'
 import type { TacticalPuzzle } from '@/lib/tactical-puzzles'
 import { useSettings } from '@/lib/settings'
@@ -123,6 +125,7 @@ function PuzzlesPage() {
     setFeedback(text('Correct! The tactical idea works.'))
     updatePuzzleRating(true)
     markPracticeDay()
+    showAchievementToasts(addAchievementProgress('puzzlesSolved', puzzle.id), language)
   }
 
   const deleteCurrentMistake = () => {

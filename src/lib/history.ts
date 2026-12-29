@@ -43,6 +43,7 @@ const recordSchema = z.object({
   timeControl: timeControlSchema.optional(),
   rated: z.boolean().optional(),
   opponentRating: z.number().optional(),
+  initialFen: z.string().optional(),
 })
 
 const store = persistentStore<GameRecord[]>('gma:games', [], (raw) =>
@@ -80,7 +81,7 @@ export function findGame(
 
 /** Adds the game, or replaces the saved copy once more of it has been evaluated. */
 export function saveGame(record: GameRecord): boolean {
-  if (record.mode === 'sample') return true
+  if (record.mode === 'sample' && record.id === SAMPLE_GAME.id) return true
   const games = store.get()
   const exists = games.some((g) => g.id === record.id)
   const next = exists

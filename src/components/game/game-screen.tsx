@@ -10,14 +10,16 @@ import { SiteHeader } from '@/components/site-header'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { describeResult, legalMoves, resultScore } from '@/lib/chess/game'
-import type { Color, GameMode, GameResult } from '@/lib/chess/types'
+import type { Color, GameMode, GameResult, Square } from '@/lib/chess/types'
 import type { ClockSnapshot, GameClock } from '@/lib/chess/clock'
 import type { GameSnapshot } from '@/lib/game-model'
 import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { MOVE_CLASS_NAMES, localizeSan, tr } from '@/lib/i18n'
 import { playGameEndSound } from '@/lib/sounds'
-import { applyRatedResult, recordGameStats } from '@/lib/player-profile'
+import { applyRatedResult, getPlayerProfile, recordGameStats } from '@/lib/player-profile'
+import { addAchievementProgress, setAchievementProgress } from '@/lib/achievements'
+import { showAchievementToasts } from '@/lib/achievement-toast'
 import { BoardStage } from './board-stage'
 import type { PlayerInfo } from './board-stage'
 import { EngineNotice } from './engine-notice'
@@ -118,6 +120,9 @@ export function GameScreen({
     if (result) clock?.pause()
   }, [clock, result])
   const [flipped, setFlipped] = useState(false)
+  const [queuedPremove, setQueuedPremove] = useState<string | null>(null)
+  const onMoveRef = useRef(onMove)
+  onMoveRef.current = onMove
   // Looking back is tied to the current length, so a new move returns to the game.
   const [browse, setBrowse] = useState({ view: 0, length: -1 })
   const view = browse.length === plies.length ? browse.view : plies.length
@@ -125,12 +130,28 @@ export function GameScreen({
 
   const showEval = liveEval || result !== null
   const analysis = useGameAnalysis(plies, showEval)
-  const { evals, verdicts, accuracy } = analysis
+  const { evals, verdicts, accuracy, progress } = analysis
 
   const moves = useMemo(
     () => (result || !live || !canMove ? undefined : legalMoves(game.fen)),
     [game.fen, result, live, canMove],
   )
+
+  const premovesEnabled = (mode === 'bot' || mode === 'online') && userColor !== null
+  useEffect(() => {
+    if (result) {
+      setQueuedPremove(null)
+      return
+    }
+    if (!queuedPremove || !canMove || !live || !userColor || game.turn !== userColor) return
+    const from = queuedPremove.slice(0, 2) as Square
+    const to = queuedPremove.slice(2, 4) as Square
+    const candidate = legalMoves(game.fen).get(from)?.find((move) => move.to === to)
+    if (!candidate) { setQueuedPremove(null); return }
+    const uci = from + to + (candidate.promotion ? 'q' : '')
+    const timer = setTimeout(() => { setQueuedPremove(null); onMoveRef.current(uci) }, 50)
+    return () => clearTimeout(timer)
+  }, [queuedPremove, canMove, live, game.turn, game.fen, userColor, result])
 
   const base = userColor ?? (autoFlip && !result ? game.turn : 'w')
   const orientation = flipped ? (base === 'w' ? 'b' : 'w') : base
@@ -165,6 +186,17 @@ export function GameScreen({
     const outcome = result.winner === null ? 'draw' : result.winner === userColor ? 'win' : 'loss'
     const opponentColor = userColor === 'w' ? 'b' : 'w'
     recordGameStats(id, outcome, players[opponentColor].name, ratingOpponent ?? 0)
+    const profile = getPlayerProfile()
+    const unlocked = [
+      ...setAchievementProgress('gamesPlayed', profile.totalGames),
+      ...setAchievementProgress('wins', profile.wins),
+      ...setAchievementProgress('draws', profile.draws),
+      ...setAchievementProgress('streak', profile.dailyStreak),
+    ]
+    if (mode === 'online') unlocked.push(...addAchievementProgress('onlineGames', id))
+    if (mode === 'bot' && outcome === 'win' && (ratingOpponent ?? 0) >= 1600)
+      unlocked.push(...addAchievementProgress('strongBotWins', id))
+    showAchievementToasts([...new Set(unlocked)], language)
     if (rated && typeof ratingOpponent === 'number') {
       const score: 0 | 0.5 | 1 = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0
       const change = applyRatedResult(id, clockSnapshot.timeControl, score, ratingOpponent)
@@ -180,6 +212,24 @@ export function GameScreen({
       }
     }
   }, [id, result, userColor, mode, players, rated, ratingOpponent, clockSnapshot.timeControl, language])
+
+  useEffect(() => {
+    if (!result || !userColor || !progress.complete || (mode !== 'bot' && mode !== 'online')) return
+    const hasBrilliant = plies.some((ply, index) => ply.color === userColor && verdicts[index]?.label === 'brilliant')
+    const ownAccuracy = userColor === 'w' ? accuracy.w : accuracy.b
+    const unlocked: string[] = []
+    if (hasBrilliant) unlocked.push(...addAchievementProgress('brilliantMoves', id))
+    if (ownAccuracy !== null && ownAccuracy > 90)
+      unlocked.push(...addAchievementProgress('highAccuracyGames', id))
+    showAchievementToasts([...new Set(unlocked)], language)
+  }, [id, result, userColor, progress.complete, mode, plies, verdicts, accuracy, language])
+
+  const queuePremove = (uci: string) => {
+    setQueuedPremove(uci)
+    if (premovesEnabled) {
+      showAchievementToasts(addAchievementProgress('premovesUsed', `${id}:${plies.length}:${uci}`), language)
+    }
+  }
 
   const endedGame = useRef(result ? id : null)
   useEffect(() => {
@@ -215,6 +265,9 @@ export function GameScreen({
           onAddTime={onAddTime}
           moves={moves}
           onMove={onMove}
+          premoveColor={premovesEnabled && !canMove && live ? userColor : null}
+          onPremove={queuePremove}
+          premoveMove={queuedPremove}
         />
 
         <aside className="stage-panel glass flex min-h-0 flex-col">

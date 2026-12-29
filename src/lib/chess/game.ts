@@ -51,8 +51,8 @@ export function tryMove(chess: Chess, uci: string): Ply | null {
 }
 
 /** Replays moves from the starting position, stopping at the first illegal one. */
-export function replay(moves: string[]): { chess: Chess; plies: Ply[] } {
-  const chess = new Chess()
+export function replay(moves: string[], startFen = START_FEN): { chess: Chess; plies: Ply[] } {
+  const chess = new Chess(startFen)
   const plies: Ply[] = []
   for (const uci of moves) {
     const ply = tryMove(chess, uci)
@@ -121,8 +121,8 @@ export type BoardPiece = {
   square: Square
 }
 
-function startingPieces(): BoardPiece[] {
-  return new Chess()
+function startingPieces(startFen = START_FEN): BoardPiece[] {
+  return new Chess(startFen)
     .board()
     .flat()
     .filter((p) => p !== null)
@@ -146,8 +146,8 @@ function applyPly(pieces: BoardPiece[], ply: Ply): BoardPiece[] {
 }
 
 /** Piece placement after every ply; index 0 is the starting position. */
-export function boardSnapshots(plies: Ply[]): BoardPiece[][] {
-  const snapshots = [startingPieces()]
+export function boardSnapshots(plies: Ply[], startFen = START_FEN): BoardPiece[][] {
+  const snapshots = [startingPieces(startFen)]
   for (const ply of plies)
     snapshots.push(applyPly(snapshots[snapshots.length - 1], ply))
   return snapshots
@@ -211,8 +211,13 @@ export function toPgn(game: {
   playedAt: string
   result: GameResult
   moves: string[]
+  initialFen?: string
 }): string {
-  const { chess } = replay(game.moves)
+  const { chess } = replay(game.moves, game.initialFen ?? START_FEN)
+  if (game.initialFen && game.initialFen !== START_FEN) {
+    chess.setHeader('SetUp', '1')
+    chess.setHeader('FEN', game.initialFen)
+  }
   chess.setHeader('Event', 'Grandmaster Analyzer game')
   chess.setHeader('Date', game.playedAt.slice(0, 10).replaceAll('-', '.'))
   chess.setHeader('White', game.white)

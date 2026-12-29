@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Chess } from 'chess.js'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   ArrowRight,
@@ -10,13 +11,21 @@ import {
   Puzzle,
   BookOpen,
   Users,
+  FileText,
 } from 'lucide-react'
 import { SiteHeader } from '@/components/site-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { toast } from 'sonner'
 import type { TimeControl } from '@/lib/chess/clock'
 import { TIME_CONTROL_OPTIONS } from '@/lib/chess/clock'
-import type { GameRecord } from '@/lib/chess/types'
+import type { GameRecord, GameResult } from '@/lib/chess/types'
+import { boardResult } from '@/lib/chess/game'
+import { saveGame } from '@/lib/history'
+import { addAchievementProgress } from '@/lib/achievements'
+import { showAchievementToasts } from '@/lib/achievement-toast'
 import { botDraft, localDraft } from '@/lib/drafts'
 import { useHistory } from '@/lib/history'
 import { getSettings, updateSettings, useSettings } from '@/lib/settings'
@@ -43,6 +52,9 @@ function HomePage() {
   )
   const [roomInput, setRoomInput] = useState('')
   const [roomError, setRoomError] = useState('')
+  const [pgnOpen, setPgnOpen] = useState(false)
+  const [pgnText, setPgnText] = useState('')
+  const [pgnError, setPgnError] = useState('')
 
   const createOnlineRoom = () => {
     try {
@@ -81,6 +93,61 @@ function HomePage() {
     void navigate({ to: '/play/local', search: { time: timeControl } })
   }
 
+  const importPgn = () => {
+    const source = pgnText.trim()
+    if (!source) {
+      setPgnError(text('Paste a PGN game first.'))
+      return
+    }
+    if (source.length > 200_000) {
+      setPgnError(text('PGN is too large. Please keep it under 200 KB.'))
+      return
+    }
+    try {
+      const chess = new Chess()
+      chess.loadPgn(source)
+      const moves = chess.history({ verbose: true })
+      if (moves.length === 0) throw new Error('No moves found')
+      const headers = chess.header()
+      const pgnResult = headers.Result ?? '*'
+      const terminal = boardResult(chess)
+      const result: GameResult = pgnResult === '1-0'
+        ? { winner: 'w', reason: terminal?.reason ?? 'agreement' }
+        : pgnResult === '0-1'
+          ? { winner: 'b', reason: terminal?.reason ?? 'agreement' }
+          : pgnResult === '1/2-1/2' || pgnResult === '½-½'
+            ? { winner: null, reason: terminal?.reason ?? 'agreement' }
+            : terminal ?? { winner: null, reason: 'agreement' }
+      const dateHeader = headers.Date ?? ''
+      const dateMatch = /^(\d{4})[./-](\d{2})[./-](\d{2})$/.exec(dateHeader)
+      const playedAt = dateMatch
+        ? new Date(`${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}T12:00:00.000Z`).toISOString()
+        : new Date().toISOString()
+      const record: GameRecord = {
+        id: `pgn-${crypto.randomUUID()}`,
+        mode: 'sample',
+        white: (headers.White || 'White').slice(0, 60),
+        black: (headers.Black || 'Black').slice(0, 60),
+        userColor: null,
+        result,
+        moves: moves.map((move) => move.from + move.to + (move.promotion ?? '')),
+        evals: [],
+        playedAt,
+        initialFen: headers.FEN || undefined,
+      }
+      if (!saveGame(record)) throw new Error('Storage unavailable')
+      setPgnOpen(false)
+      setPgnText('')
+      setPgnError('')
+      toast.success(text('PGN imported. Stockfish analysis will start in review.'))
+      showAchievementToasts(addAchievementProgress('importedGames', record.id), language)
+      void navigate({ to: '/review/$gameId', params: { gameId: record.id } })
+    } catch (error) {
+      console.error('PGN import failed', error)
+      setPgnError(text('This PGN could not be read. Check the headers and move notation.'))
+    }
+  }
+
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
@@ -97,6 +164,9 @@ function HomePage() {
           <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
             {text('Challenge a friend, play Stockfish, or share a board in person. Then review every move and keep improving.')}
           </p>
+          <Button variant="secondary" className="mt-5 h-11" onClick={() => setPgnOpen(true)}>
+            <FileText className="size-4" /> {text('Analyse PGN / another game')}
+          </Button>
         </section>
 
         <section className="glass mb-6 flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -292,6 +362,28 @@ function HomePage() {
             </div>
           )}
         </section>
+
+        <Dialog open={pgnOpen} onOpenChange={(open) => { setPgnOpen(open); if (!open) setPgnError('') }}>
+          <DialogContent className="max-h-[88dvh] max-w-2xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{text('Analyse PGN / another game')}</DialogTitle>
+              <DialogDescription>{text('Paste a PGN exported from Chess.com, Lichess, or another chess platform. Stockfish will analyse every move in the review.')}</DialogDescription>
+            </DialogHeader>
+            <Textarea
+              value={pgnText}
+              onChange={(event) => { setPgnText(event.target.value); setPgnError('') }}
+              placeholder={'[Event "Casual Game"]\n[White "Player 1"]\n[Black "Player 2"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 Nc6'}
+              rows={10}
+              className="font-mono text-xs"
+              aria-label={text('PGN notation')}
+            />
+            {pgnError && <p role="alert" className="text-sm text-destructive">{pgnError}</p>}
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setPgnOpen(false)}>{text('Cancel')}</Button>
+              <Button onClick={importPgn}>{text('Import and analyse')}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <footer className="mt-14 border-t border-white/10 pt-5 text-center text-xs text-muted-foreground">
           {text('Grandmaster Analyzer')} · {text('Play smarter. Improve every move.')}

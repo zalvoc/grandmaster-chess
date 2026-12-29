@@ -69,4 +69,6 @@ export type GameRecord = {
   timeControl?: TimeControl
   rated?: boolean
   opponentRating?: number
+  /** Optional initial position from a PGN SetUp/FEN header. */
+  initialFen?: string
 }

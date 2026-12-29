@@ -20,6 +20,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { tr } from '@/lib/i18n'
+import { Progress } from '@/components/ui/progress'
+import { ACHIEVEMENTS, achievementProgress, useAchievements } from '@/lib/achievements'
 
 const boardThemes = [
   { value: 'classic', label: 'Classic green · Chess.com', colors: ['#eeeed2', '#769656'] },
@@ -94,6 +96,7 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
   const [nicknameDraft, setNicknameDraft] = useState(settings.name)
   const [ratingCategory, setRatingCategory] = useState<'bullet' | 'blitz' | 'rapid' | 'classical'>('blitz')
   const profile = usePlayerProfile()
+  const achievementState = useAchievements()
   const currentRating = profile.ratings.blitz
   const displayName = settings.name || profile.nickname || (language === 'ru' ? 'Игрок' : 'Player')
   const text = (value: string) => tr(language, value)
@@ -126,7 +129,13 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
               <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-primary" /> {text('Player profile')}</DialogTitle>
               <DialogDescription>{text('Your ratings and training statistics are stored in this browser.')}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-4">
+            <Tabs defaultValue="overview" className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="overview">{text('Overview')}</TabsTrigger>
+                <TabsTrigger value="achievements">{text('Achievements')} · {achievementState.unlocked.length}/{ACHIEVEMENTS.length}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="overview" className="pt-4">
+                <div className="space-y-4">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input value={nicknameDraft} maxLength={20} onChange={(event) => setNicknameDraft(event.target.value)} placeholder={text('Enter your nickname')} aria-label={text('Nickname')} />
                 <Button onClick={() => {
@@ -157,7 +166,35 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
                 <ProfileStat label={text('Daily Streak')} value={`${profile.dailyStreak} ${text('days')}`} />
                 <ProfileStat label={text('Puzzle ELO')} value={String(profile.puzzleRating)} />
               </div>
-            </div>
+                </div>
+              </TabsContent>
+              <TabsContent value="achievements" className="space-y-3 pt-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {ACHIEVEMENTS.map((achievement) => {
+                    const value = achievementProgress(achievement, achievementState)
+                    const unlocked = achievementState.unlocked.includes(achievement.id)
+                    return (
+                      <article key={achievement.id} className={`rounded-xl border p-3 ${unlocked ? 'border-primary/40 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.025]'}`}>
+                        <div className="flex items-start gap-3">
+                          <span className={`grid size-11 shrink-0 place-items-center rounded-xl text-xl ${unlocked ? 'bg-primary/15' : 'bg-white/5 grayscale'}`} aria-hidden="true">{achievement.icon}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-sm font-bold">{text(achievement.title)}</h3>
+                              {unlocked && <span className="text-[0.65rem] font-bold uppercase tracking-wide text-primary">{text('Unlocked')}</span>}
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{text(achievement.description)}</p>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex items-center gap-3">
+                          <Progress value={(value / achievement.goal) * 100} className="h-1.5 flex-1" />
+                          <span className="font-mono text-[0.68rem] tabular-nums text-muted-foreground">{value}/{achievement.goal}</span>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              </TabsContent>
+            </Tabs>
           </DialogContent>
         </Dialog>
         <div className="flex items-center rounded-lg border border-white/10 bg-white/[0.035] p-0.5" aria-label={text('Language')}>

@@ -35,10 +35,13 @@ export const pieceImage = (
         ? `/pieces/outline/${color}${type.toUpperCase()}.svg`
         : `/pieces/${style}/${color}${type.toUpperCase()}.svg`
 
+export type AnnotationColor = 'green' | 'yellow' | 'red' | 'blue'
+
 export type BoardArrow = {
   from: Square
   to: Square
-  tone: 'better' | 'next'
+  tone: 'better' | 'next' | 'user'
+  color?: AnnotationColor
 }
 
 type Position = { col: number; row: number }
@@ -73,10 +76,23 @@ type BoardProps = {
   /** Legal moves by origin square. Leave out for a board that is only displayed. */
   moves?: Map<Square, LegalMove[]>
   onMove?: (uci: string) => void
+  /** Side allowed to queue a premove while the opponent is thinking. */
+  premoveColor?: Color | null
+  onPremove?: (uci: string) => void
+  premoveMove?: string | null
   label: string
 }
 
 type Drag = { from: Square; x: number; y: number; active: boolean }
+type AnnotationGesture = { from: Square; color: AnnotationColor; active: boolean }
+type BoardAnnotations = { arrows: BoardArrow[]; squares: Partial<Record<Square, AnnotationColor>> }
+
+const ANNOTATION_COLORS: Record<AnnotationColor, string> = {
+  green: '#20a35a',
+  yellow: '#f0bd32',
+  red: '#e65353',
+  blue: '#4299e8',
+}
 
 export function Board({
   pieces,
@@ -89,6 +105,9 @@ export function Board({
   arrows = [],
   moves,
   onMove,
+  premoveColor = null,
+  onPremove,
+  premoveMove = null,
   label,
 }: BoardProps) {
   const settings = useSettings()
@@ -109,10 +128,14 @@ export function Board({
   const [cursor, setCursor] = useState<Square>('e2')
   const [keyboard, setKeyboard] = useState(false)
   const [pendingMove, setPendingMove] = useState<string | null>(null)
+  const [annotations, setAnnotations] = useState<BoardAnnotations>({ arrows: [], squares: {} })
+  const [annotationGesture, setAnnotationGesture] = useState<AnnotationGesture | null>(null)
 
   const interactive = moves !== undefined && onMove !== undefined
+  const premoveInteractive = !interactive && premoveColor !== null && onPremove !== undefined
+  const keyboardInteractive = interactive || premoveInteractive
   const selected =
-    interactive && selection?.key === positionKey ? selection.square : null
+    keyboardInteractive && selection?.key === positionKey ? selection.square : null
   const promoting =
     interactive && promotion?.key === positionKey ? promotion : null
   const targets = (selected && moves?.get(selected)) || []
@@ -132,6 +155,13 @@ export function Board({
 
   /** Plays from → to if legal, asking for the piece first when promoting. */
   const attempt = (from: Square, to: Square): boolean => {
+    if (premoveInteractive) {
+      if (from === to) return false
+      const suffix = (from[1] === '7' && to[1] === '8') || (from[1] === '2' && to[1] === '1') ? 'q' : ''
+      onPremove?.(from + to + suffix)
+      select(null)
+      return true
+    }
     const move = moves?.get(from)?.find((m) => m.to === to)
     if (!move) return false
     select(null)
@@ -144,6 +174,10 @@ export function Board({
   /** Click or Enter on a square: move there, pick up a piece, or let go. */
   const activate = (square: Square) => {
     if (selected && attempt(selected, square)) return
+    if (premoveInteractive) {
+      select(bySquare.get(square)?.color === premoveColor ? square : null)
+      return
+    }
     select(moves?.has(square) && square !== selected ? square : null)
   }
 
@@ -162,11 +196,53 @@ export function Board({
     }
   }
 
+  const annotationColorFromEvent = (event: React.PointerEvent): AnnotationColor => {
+    if (event.shiftKey) return 'yellow'
+    if (event.ctrlKey) return 'red'
+    if (event.altKey) return 'blue'
+    return 'green'
+  }
+
+  const queuePremove = (from: Square, to: Square) => {
+    if (from !== to && premoveInteractive) onPremove?.(from + to + ((from[1] === '7' && to[1] === '8') || (from[1] === '2' && to[1] === '1') ? 'q' : ''))
+    select(null)
+    setDrag(null)
+  }
+
   const onPointerDown = (event: React.PointerEvent) => {
-    if (!interactive || promoting || event.button !== 0) return
+    if (event.button === 2) {
+      const { square } = locate(event)
+      if (!square) return
+      event.preventDefault()
+      pressStart.current = { x: event.clientX, y: event.clientY, wasSelected: false }
+      setAnnotationGesture({ from: square, color: annotationColorFromEvent(event), active: false })
+      event.currentTarget.setPointerCapture(event.pointerId)
+      return
+    }
+    if (event.button !== 0) return
+    setAnnotations({ arrows: [], squares: {} })
+    if (!keyboardInteractive || promoting) return
     setKeyboard(false)
     const { x, y, square } = locate(event)
     if (!square) return
+
+    if (premoveInteractive) {
+      if (selected && selected !== square) {
+        queuePremove(selected, square)
+        return
+      }
+      const piece = bySquare.get(square)
+      if (piece?.color !== premoveColor) {
+        if (selected) select(null)
+        return
+      }
+      pressStart.current = { x: event.clientX, y: event.clientY, wasSelected: selected === square }
+      select(square)
+      setDrag({ from: square, x, y, active: false })
+      event.currentTarget.setPointerCapture(event.pointerId)
+      return
+    }
+
     if (selected && selected !== square && attempt(selected, square)) return
     if (!moves?.has(square)) {
       select(null)
@@ -183,6 +259,12 @@ export function Board({
   }
 
   const onPointerMove = (event: React.PointerEvent) => {
+    if (annotationGesture) {
+      const travelled = Math.hypot(event.clientX - pressStart.current.x, event.clientY - pressStart.current.y)
+      if (!annotationGesture.active && travelled < DRAG_THRESHOLD) return
+      setAnnotationGesture({ ...annotationGesture, active: true })
+      return
+    }
     if (!drag) return
     const travelled = Math.hypot(
       event.clientX - pressStart.current.x,
@@ -194,18 +276,46 @@ export function Board({
   }
 
   const onPointerUp = (event: React.PointerEvent) => {
+    if (annotationGesture) {
+      const { square } = locate(event)
+      if (square) {
+        if (annotationGesture.active && square !== annotationGesture.from) {
+          setAnnotations((current) => ({
+            ...current,
+            arrows: [...current.arrows.filter((arrow) => !(arrow.from === annotationGesture.from && arrow.to === square)), {
+              from: annotationGesture.from,
+              to: square,
+              tone: 'user',
+              color: annotationGesture.color,
+            }],
+          }))
+        } else {
+          setAnnotations((current) => ({
+            ...current,
+            squares: { ...current.squares, [square]: annotationGesture.color },
+          }))
+        }
+      }
+      setAnnotationGesture(null)
+      return
+    }
     if (!drag) return
     setDrag(null)
     const { square } = locate(event)
     if (drag.active) {
-      if (square && square !== drag.from) attempt(drag.from, square)
+      if (square && square !== drag.from) {
+        if (premoveInteractive) queuePremove(drag.from, square)
+        else attempt(drag.from, square)
+      }
+    } else if (premoveInteractive) {
+      if (pressStart.current.wasSelected) select(null)
     } else if (pressStart.current.wasSelected) {
       select(null)
     }
   }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (!interactive) return
+    if (!keyboardInteractive) return
     if (event.key === 'Escape') {
       setPromotion(null)
       select(null)
@@ -253,17 +363,18 @@ export function Board({
       data-coordinates={settings.coordinates}
       data-animation={settings.moveAnimation}
       style={{ width: 'var(--board, 100%)' }}
-      role={interactive ? 'application' : 'img'}
+      role={keyboardInteractive ? 'application' : 'img'}
       aria-label={
-        interactive
+        keyboardInteractive
           ? language === 'ru' ? `${label}. Используйте стрелки для выбора клетки и Enter для выбора фигуры.` : `${label}. Use the arrow keys to move between squares and Enter to select.`
           : label
       }
-      tabIndex={interactive ? 0 : undefined}
+      tabIndex={keyboardInteractive ? 0 : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={() => { setDrag(null); setAnnotationGesture(null) }}
+      onContextMenu={(event) => event.preventDefault()}
       // Focus stays put on mouse use, so the arrow keys keep stepping through moves.
       onMouseDown={(event) => event.preventDefault()}
       onKeyDown={onKeyDown}
@@ -271,7 +382,7 @@ export function Board({
       onBlur={() => setKeyboard(false)}
       className={cn(
         'chess-board relative w-full aspect-square shrink-0 rounded-md shadow-[0_1.5rem_3rem_-1.25rem_rgb(0_0_0/0.65)] outline-none select-none',
-        interactive && 'touch-none',
+        keyboardInteractive && 'touch-none',
       )}
     >
       <div className="absolute inset-0 grid grid-cols-8 grid-rows-8 rounded-md">
@@ -335,7 +446,7 @@ export function Board({
                   ) : (
                     <span className="absolute inset-[34%] rounded-full bg-[#122024]/35" />
                   ))}
-                {keyboard && interactive && cursor === square && (
+                {keyboard && keyboardInteractive && cursor === square && (
                   <span className="absolute inset-0 border-[3px] border-[#122024] outline-2 -outline-offset-4 outline-white" />
                 )}
               </div>
@@ -343,6 +454,15 @@ export function Board({
           }),
         )}
       </div>
+
+      {Object.entries(annotations.squares).map(([square, color]) => color ? (
+        <span
+          key={`annotation-square-${square}`}
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 z-[6] size-[12.5%] ring-4 ring-inset"
+          style={{ transform: place(toPosition(square as Square, orientation)), backgroundColor: `${ANNOTATION_COLORS[color]}55`, '--tw-ring-color': ANNOTATION_COLORS[color] } as React.CSSProperties}
+        />
+      ) : null)}
 
       {pieces.map((piece) => {
         const dragged = drag?.active && drag.from === piece.square ? drag : null
@@ -368,7 +488,15 @@ export function Board({
         )
       })}
 
-      {arrows.length > 0 && <Arrows arrows={arrows} orientation={orientation} />}
+      {(arrows.length > 0 || annotations.arrows.length > 0) && <Arrows arrows={[...arrows, ...annotations.arrows]} orientation={orientation} />}
+
+      {premoveMove && (
+        <>
+          {([premoveMove.slice(0, 2), premoveMove.slice(2, 4)] as Square[]).map((square) => (
+            <span key={`premove-${square}`} aria-hidden className="pointer-events-none absolute top-0 left-0 z-[7] size-[12.5%] bg-[#ef8b34]/35 ring-4 ring-inset ring-[#ef8b34]/90" style={{ transform: place(toPosition(square, orientation)) }} />
+          ))}
+        </>
+      )}
 
       {badge && (
         <SquareBadge
@@ -406,7 +534,7 @@ export function Board({
         </div>
       )}
 
-      {interactive && (
+      {keyboardInteractive && (
         <span className="sr-only" aria-live="polite">
           {keyboard ? cursorText : ''}
         </span>
@@ -440,6 +568,12 @@ function SquareBadge({
   )
 }
 
+function colorForArrow(tone: BoardArrow['tone'], color?: AnnotationColor): string {
+  if (color) return ANNOTATION_COLORS[color]
+  if (tone === 'user') return ANNOTATION_COLORS.green
+  return tone === 'better' ? 'var(--best)' : '#f4f8f5'
+}
+
 function Arrows({
   arrows,
   orientation,
@@ -453,7 +587,7 @@ function Arrows({
       aria-hidden
       className="pointer-events-none absolute inset-0 z-10 size-full"
     >
-      {arrows.map(({ from, to, tone }) => {
+      {arrows.map(({ from, to, tone, color }) => {
         const a = toPosition(from, orientation)
         const b = toPosition(to, orientation)
         const dx = b.col - a.col
@@ -481,7 +615,7 @@ function Arrows({
             transform={`translate(${a.col + 0.5} ${a.row + 0.5}) rotate(${
               (Math.atan2(dy, dx) * 180) / Math.PI
             })`}
-            fill={better ? 'var(--best)' : '#f4f8f5'}
+            fill={colorForArrow(tone, color)}
             stroke="#10191c"
             strokeWidth={0.025}
             strokeLinejoin="round"

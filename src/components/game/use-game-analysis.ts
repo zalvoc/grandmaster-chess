@@ -5,8 +5,8 @@ import type { Ply } from '@/lib/chess/types'
 import { useAnalysis } from '@/lib/engine/analysis'
 
 /** Everything the engine knows about a game: scores, grades and accuracy. */
-export function useGameAnalysis(plies: Ply[], enabled: boolean) {
-  const fens = useMemo(() => [START_FEN, ...plies.map((p) => p.after)], [plies])
+export function useGameAnalysis(plies: Ply[], enabled: boolean, startFen = START_FEN) {
+  const fens = useMemo(() => [startFen, ...plies.map((p) => p.after)], [plies, startFen])
   const { evals: known, partial, status, engineName } = useAnalysis(
     fens,
     enabled,

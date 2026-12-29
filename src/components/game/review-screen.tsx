@@ -41,6 +41,8 @@ import type {
 import { analysis as analysisService } from '@/lib/engine/analysis'
 import { saveGame } from '@/lib/history'
 import { saveMistakePuzzles } from '@/lib/mistake-puzzles'
+import { addAchievementProgress } from '@/lib/achievements'
+import { showAchievementToasts } from '@/lib/achievement-toast'
 import { updateSettings, useSettings } from '@/lib/settings'
 import { MOVE_CLASS_NAMES, localizeSan, tr } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -68,15 +70,16 @@ const toArrow = (uci: string, tone: BoardArrow['tone']): BoardArrow => ({
 })
 
 export function ReviewScreen({ record }: { record: GameRecord }) {
-  const plies = useMemo(() => replay(record.moves).plies, [record.moves])
+  const initialFen = record.initialFen ?? START_FEN
+  const plies = useMemo(() => replay(record.moves, initialFen).plies, [record.moves, initialFen])
   // Declared before useGameAnalysis: saved evaluations must be in place before
   // that hook asks the engine for whatever is missing.
   useLayoutEffect(() => {
     analysisService.seed(
-      [START_FEN, ...plies.map((p) => p.after)],
+      [initialFen, ...plies.map((p) => p.after)],
       record.evals,
     )
-  }, [plies, record.evals])
+  }, [plies, record.evals, initialFen])
   const { arrows: showArrows, language } = useSettings()
   const text = (value: string) => tr(language, value)
   const [view, setView] = useState(0)
@@ -84,12 +87,17 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
   const [playing, setPlaying] = useState(false)
 
   const { evals, verdicts, accuracy, scoreAt, status, engineName, progress } =
-    useGameAnalysis(plies, true)
+    useGameAnalysis(plies, true, initialFen)
 
   useEffect(() => {
     if (progress.complete && record.evals.some((e) => !e))
       saveGame({ ...record, evals: evals.map((e) => e ?? null) })
   }, [progress.complete, record, evals])
+
+  useEffect(() => {
+    if (progress.complete && plies.length > 0)
+      showAchievementToasts(addAchievementProgress('analysedGames', record.id), language)
+  }, [progress.complete, plies.length, record.id, language])
 
   useEffect(() => {
     if (!progress.complete || !record.userColor) return
@@ -100,7 +108,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
       return [{
         id: `${record.id}:${index}`,
         gameId: record.id,
-        fen: index === 0 ? START_FEN : plies[index - 1].after,
+        fen: index === 0 ? initialFen : plies[index - 1].after,
         bestMove,
         playedMove: ply.uci,
         playedSan: ply.san,
@@ -110,7 +118,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
       }]
     })
     saveMistakePuzzles(mistakes)
-  }, [progress.complete, record.id, record.userColor, record.playedAt, plies, verdicts, evals])
+  }, [progress.complete, record.id, record.userColor, record.playedAt, plies, verdicts, evals, initialFen])
 
   const last = plies.length
   const advance = useEffectEvent(() => {
@@ -181,6 +189,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
             b: { name: record.black, note: 'Black' },
           }}
           arrows={arrows}
+          initialFen={initialFen}
         />
 
         <aside className="stage-panel glass scroll-slim flex min-h-0 flex-col lg:overflow-y-auto">
@@ -226,7 +235,7 @@ export function ReviewScreen({ record }: { record: GameRecord }) {
               verdict={verdict}
               before={before}
               current={current}
-              fen={ply?.after ?? START_FEN}
+              fen={ply?.after ?? initialFen}
               summary={`${resultScore(record.result)} · ${language === 'ru' ? (record.result.reason === 'timeout' ? 'Поражение по времени' : record.result.winner === null ? 'Ничья' : record.result.reason === 'checkmate' ? 'Мат' : 'Партия завершена') : describeResult(record.result)}`}
               language={language}
             />
