@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FlipVertical2, Gauge } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { describeResult, legalMoves, resultScore } from '@/lib/chess/game'
 import type { Color, GameMode, GameResult } from '@/lib/chess/types'
+import type { ClockSnapshot, GameClock } from '@/lib/chess/clock'
 import type { GameSnapshot } from '@/lib/game-model'
 import { saveGame } from '@/lib/history'
 import { updateSettings, useSettings } from '@/lib/settings'
@@ -18,6 +19,16 @@ import { BoardStage } from './board-stage'
 import type { PlayerInfo } from './board-stage'
 import { EngineNotice } from './engine-notice'
 import { useGameAnalysis } from './use-game-analysis'
+
+const noClockSubscribe = () => () => {}
+const EMPTY_CLOCK: ClockSnapshot = {
+  timeControl: 'unlimited',
+  whiteMs: null,
+  blackMs: null,
+  active: null,
+  flagged: null,
+}
+const noClockSnapshot = () => EMPTY_CLOCK
 
 function resultHeadline(result: GameResult, userColor: Color | null): string {
   if (!result.winner) return 'Draw'
@@ -35,6 +46,10 @@ export function GameScreen({
   canMove,
   onMove,
   autoFlip = false,
+  clock,
+  onTimeout,
+  onAddTime,
+  clockManagedExternally = false,
   notice,
   actions,
   resultActions,
@@ -48,6 +63,10 @@ export function GameScreen({
   canMove: boolean
   onMove: (uci: string) => void
   autoFlip?: boolean
+  clock?: GameClock
+  onTimeout?: (color: Color) => void
+  onAddTime?: (color: Color) => void
+  clockManagedExternally?: boolean
   /** Connection trouble, draw offers and the like. */
   notice?: React.ReactNode
   /** Buttons shown while the game is running. */
@@ -57,6 +76,30 @@ export function GameScreen({
 }) {
   const { plies, result, id } = game
   const { liveEval } = useSettings()
+  const clockSnapshot = useSyncExternalStore(
+    clock?.subscribe ?? noClockSubscribe,
+    clock?.get ?? noClockSnapshot,
+    clock?.get ?? noClockSnapshot,
+  )
+
+  useEffect(() => {
+    if (!clock || result || clockManagedExternally) return
+    const timer = setInterval(() => {
+      const flagged = clock.tick()
+      if (flagged) onTimeout?.(flagged)
+    }, 100)
+    return () => clearInterval(timer)
+  }, [clock, result, onTimeout, clockManagedExternally])
+
+  useEffect(() => {
+    if (!clock || result) return
+    const active = clock.get().active
+    if (active && active !== game.turn) clock.switchTurn(game.turn)
+  }, [clock, game.turn, plies.length, result])
+
+  useEffect(() => {
+    if (result) clock?.pause()
+  }, [clock, result])
   const [flipped, setFlipped] = useState(false)
   // Looking back is tied to the current length, so a new move returns to the game.
   const [browse, setBrowse] = useState({ view: 0, length: -1 })
@@ -124,6 +167,11 @@ export function GameScreen({
           result={result}
           orientation={orientation}
           players={players}
+          clock={clock ? clockSnapshot : undefined}
+          userColor={userColor}
+          liveTurn={game.turn}
+          allowAddTime={mode === 'local' || mode === 'online'}
+          onAddTime={onAddTime}
           moves={moves}
           onMove={onMove}
         />

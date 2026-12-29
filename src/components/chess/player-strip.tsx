@@ -1,4 +1,6 @@
 import type { Color, PieceSymbol } from '@/lib/chess/types'
+import { useSettings } from '@/lib/settings'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { pieceImage } from './board'
 
@@ -9,6 +11,10 @@ export function PlayerStrip({
   taken,
   lead,
   active,
+  clock,
+  clockRunning = false,
+  showAddTime = false,
+  onAddTime,
 }: {
   name: string
   note?: string
@@ -19,7 +25,12 @@ export function PlayerStrip({
   lead: number
   /** Whether it is this player's turn. */
   active: boolean
+  clock?: string
+  clockRunning?: boolean
+  showAddTime?: boolean
+  onAddTime?: () => void
 }) {
+  const { pieceStyle } = useSettings()
   return (
     <div className="flex h-10 items-center gap-2.5">
       <span
@@ -28,7 +39,7 @@ export function PlayerStrip({
           active ? 'border-primary bg-white/15' : 'bg-white/5',
         )}
       >
-        <img src={pieceImage(color, 'k')} alt="" className="size-6" />
+        <img src={pieceImage(color, 'k', pieceStyle)} alt="" className="size-6" />
       </span>
       <div className="min-w-0">
         <p className="flex items-baseline gap-2 text-sm leading-tight font-semibold">
@@ -43,7 +54,7 @@ export function PlayerStrip({
           {taken.map((type, i) => (
             <img
               key={i}
-              src={pieceImage(color === 'w' ? 'b' : 'w', type)}
+              src={pieceImage(color === 'w' ? 'b' : 'w', type, pieceStyle)}
               alt=""
               className={cn(
                 'size-4',
@@ -58,7 +69,35 @@ export function PlayerStrip({
           )}
         </div>
       </div>
-      {active && (
+      {clock !== undefined && (
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <span
+            aria-label={`${color === 'w' ? 'White' : 'Black'} clock ${clock}`}
+            className={cn(
+              'rounded-md px-2 py-1 font-mono text-sm font-bold tabular-nums',
+              clockRunning
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'bg-white/10 text-foreground',
+            )}
+          >
+            {clock}
+          </span>
+          {showAddTime && onAddTime && (
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-7 px-2 text-[0.65rem]"
+              title="Add 15 seconds to the opponent's clock"
+              aria-label="Add 15 seconds to opponent"
+              onClick={onAddTime}
+            >
+              +15s
+            </Button>
+          )}
+        </div>
+      )}
+      {active && clock === undefined && (
         <span className="ml-auto text-xs font-medium text-muted-foreground">
           To move
         </span>

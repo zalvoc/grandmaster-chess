@@ -9,6 +9,8 @@ const settingsSchema = z.object({
   autoFlip: z.boolean().catch(false),
   name: z.string().max(20).catch(''),
   botLevel: z.number().int().min(0).max(7).catch(2),
+  boardTheme: z.enum(['classic', 'wood', 'ice', 'neon']).catch('classic'),
+  pieceStyle: z.enum(['standard', 'flat', 'outline']).catch('standard'),
 })
 
 export type Settings = z.infer<typeof settingsSchema>

@@ -1,14 +1,10 @@
 import { z } from 'zod'
+import { clockSnapshotSchema, timeControlSchema } from '@/lib/chess/clock'
 import { agreedResultSchema } from './room'
 
 const color = z.enum(['w', 'b'])
 const name = z.string().max(20)
 
-/**
- * Everything the two browsers say to each other. The host's copy of the game is
- * the authority: when the sides disagree, the host sends `sync` and the guest
- * adopts it.
- */
 const messageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hello'), clientId: z.string().max(64), name }),
   z.object({
@@ -18,12 +14,16 @@ const messageSchema = z.discriminatedUnion('t', [
     hostName: name,
     moves: z.array(z.string().max(5)).max(1200),
     result: agreedResultSchema.nullable(),
+    timeControl: timeControlSchema,
+    clock: clockSnapshotSchema,
   }),
   z.object({
     t: z.literal('move'),
     ply: z.number().int().min(0),
     uci: z.string().max(5),
   }),
+  z.object({ t: z.literal('clock'), snapshot: clockSnapshotSchema }),
+  z.object({ t: z.literal('add-time'), by: color }),
   z.object({ t: z.literal('resign') }),
   z.object({ t: z.literal('draw-offer') }),
   z.object({ t: z.literal('draw-accept') }),

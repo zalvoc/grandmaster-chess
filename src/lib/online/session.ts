@@ -1,6 +1,7 @@
 import type { DataConnection, Peer } from 'peerjs'
 import type { Color } from '@/lib/chess/types'
 import { GameModel } from '@/lib/game-model'
+import { GameClock } from '@/lib/chess/clock'
 import { getSettings } from '@/lib/settings'
 import type { PeerMessage } from './protocol'
 import { parseMessage } from './protocol'
@@ -46,6 +47,7 @@ const otherColor = (color: Color): Color => (color === 'w' ? 'b' : 'w')
  */
 export class OnlineSession {
   readonly model: GameModel
+  readonly clock: GameClock
   private readonly code: string
   private seat: Seat
   private state: OnlineState
@@ -58,6 +60,8 @@ export class OnlineSession {
   private joinAttempts = 0
   private hasPlayed = false
   private heartbeat: ReturnType<typeof setInterval> | undefined
+  private clockPulse: ReturnType<typeof setInterval> | undefined
+  private lastClockSent = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private connectTimer: ReturnType<typeof setTimeout> | undefined
   /** Bumped on every start and stop, so late callbacks from an old run are ignored. */
@@ -66,6 +70,7 @@ export class OnlineSession {
   constructor(code: string) {
     this.code = code
     this.seat = loadSeat(code) ?? createSeat('guest', 'w')
+    this.clock = new GameClock(this.seat.timeControl, null, this.seat.clock)
     this.model = new GameModel(
       this.seat.moves,
       this.seat.gameId,
@@ -100,11 +105,13 @@ export class OnlineSession {
     this.update({ status: 'starting', error: null })
     void this.openPeer(this.run)
     this.heartbeat = setInterval(() => this.checkConnection(), PING_EVERY)
+    this.clockPulse = setInterval(() => this.pulseClock(), 100)
   }
 
   stop = () => {
     this.run++
     clearInterval(this.heartbeat)
+    clearInterval(this.clockPulse)
     clearTimeout(this.retryTimer)
     clearTimeout(this.connectTimer)
     this.connection = null
@@ -117,9 +124,16 @@ export class OnlineSession {
     const { turn, plies } = this.model.get()
     if (this.state.status !== 'connected' || turn !== this.state.myColor)
       return false
+    const flagged = this.clock.tick()
+    if (flagged) {
+      this.timeout(flagged)
+      return false
+    }
     if (!this.model.play(uci)) return false
+    this.clock.switchTurn(this.model.get().turn)
     this.send({ t: 'move', ply: plies.length, uci })
-    if (this.state.draw === 'received') this.send({ t: 'draw-decline' })
+    this.sendClock()
+    if (this.state.draw !== 'none') this.send({ t: 'draw-decline' })
     this.update({ draw: 'none' })
     return true
   }
@@ -127,15 +141,40 @@ export class OnlineSession {
   resign() {
     if (this.state.status !== 'connected') return
     this.model.resign(this.state.myColor)
+    this.clock.pause()
     this.send({ t: 'resign' })
+    if (this.seat.role === 'host') this.sendSync()
+  }
+
+  /** The online host is authoritative when a clock reaches zero. */
+  timeout = (color: Color) => {
+    if (this.seat.role !== 'host' || this.model.get().result) return
+    if (this.clock.get().flagged !== color) return
+    this.model.timeout(color)
+    this.sendSync()
+  }
+
+  /** Adds fifteen seconds to the opponent's clock, preserving host authority. */
+  addTime = (color: Color) => {
+    if (this.state.status !== 'connected') return
+    if (color !== otherColor(this.state.myColor)) return
+    if (this.seat.role === 'host') {
+      this.clock.addTime(color, 15_000)
+      this.sendClock()
+      this.persist()
+    } else {
+      this.send({ t: 'add-time', by: this.state.myColor })
+    }
   }
 
   /** Offers a draw, or accepts the one on the table. */
   offerDraw() {
     if (this.state.draw === 'received') {
       this.model.agreeDraw()
+      this.clock.pause()
       this.send({ t: 'draw-accept' })
       this.update({ draw: 'none' })
+      if (this.seat.role === 'host') this.sendSync()
     } else if (this.state.draw === 'none') {
       this.send({ t: 'draw-offer' })
       this.update({ draw: 'sent' })
@@ -173,6 +212,8 @@ export class OnlineSession {
       gameId: this.model.get().id,
       moves: this.model.moves,
       result: this.agreedResult(),
+      timeControl: this.clock.get().timeControl,
+      clock: this.clock.get(),
     }
     saveSeat(this.code, this.seat)
   }
@@ -338,12 +379,38 @@ export class OnlineSession {
 
   private connected(opponentName: string) {
     this.hasPlayed = true
+    if (
+      this.seat.role === 'host' &&
+      !this.model.get().result &&
+      !this.clock.get().active &&
+      !this.clock.get().flagged
+    )
+      this.clock.start(this.model.get().turn)
     this.joinAttempts = 0
     this.update({
       status: 'connected',
       error: null,
       opponentName: opponentName.trim() || null,
     })
+  }
+
+  private pulseClock() {
+    const flagged = this.clock.tick()
+    if (flagged && this.seat.role === 'host') this.timeout(flagged)
+    if (
+      this.seat.role === 'host' &&
+      this.state.status === 'connected' &&
+      Date.now() - this.lastClockSent >= 1_000
+    ) {
+      this.sendClock()
+      this.persist()
+    }
+  }
+
+  private sendClock() {
+    if (this.seat.role !== 'host') return
+    this.lastClockSent = Date.now()
+    this.send({ t: 'clock', snapshot: this.clock.get() })
   }
 
   private checkConnection() {
@@ -374,7 +441,10 @@ export class OnlineSession {
 
   private agreedResult(): AgreedResult | null {
     const { result } = this.model.get()
-    return result?.reason === 'resignation' || result?.reason === 'agreement'
+    if (!result) return null
+    return result.reason === 'resignation' ||
+      result.reason === 'agreement' ||
+      result.reason === 'timeout'
       ? { winner: result.winner, reason: result.reason }
       : null
   }
@@ -387,6 +457,8 @@ export class OnlineSession {
       hostName: getSettings().name,
       moves: this.model.moves,
       result: this.agreedResult(),
+      timeControl: this.clock.get().timeControl,
+      clock: this.clock.get(),
     })
   }
 
@@ -403,6 +475,7 @@ export class OnlineSession {
   private startRematch() {
     this.seat = { ...this.seat, hostColor: otherColor(this.seat.hostColor) }
     this.model.reset()
+    this.clock.reset('w')
     this.update({ myColor: this.myColor(), rematch: 'none', draw: 'none' })
     this.sendSync()
   }
@@ -415,25 +488,56 @@ export class OnlineSession {
         return
       case 'sync':
         if (isHost) return
-        this.seat = { ...this.seat, hostColor: message.hostColor }
+        this.seat = {
+          ...this.seat,
+          hostColor: message.hostColor,
+          timeControl: message.timeControl,
+          clock: message.clock,
+        }
+        this.clock.apply(message.clock)
         this.model.reset(message.moves, message.gameId, message.result)
         this.connected(message.hostName)
         this.update({ myColor: this.myColor(), draw: 'none', rematch: 'none' })
         return
       case 'move': {
         const { plies, turn } = this.model.get()
+        if (isHost) {
+          const flagged = this.clock.tick()
+          if (flagged) {
+            this.timeout(flagged)
+            return
+          }
+        }
         const theirTurn = turn !== this.state.myColor
         if (
           theirTurn &&
           message.ply === plies.length &&
           this.model.play(message.uci)
-        )
+        ) {
+          this.clock.switchTurn(this.model.get().turn)
           this.update({ draw: 'none' })
-        else this.resync()
+          if (isHost) this.sendClock()
+        } else this.resync()
         return
       }
       case 'resign':
         this.model.resign(otherColor(this.state.myColor))
+        this.clock.pause()
+        if (isHost) this.sendSync()
+        return
+      case 'clock':
+        if (!isHost) this.clock.apply(message.snapshot)
+        return
+      case 'add-time':
+        if (
+          isHost &&
+          message.by === otherColor(this.state.myColor) &&
+          !this.model.get().result
+        ) {
+          this.clock.addTime(otherColor(message.by), 15_000)
+          this.sendClock()
+          this.persist()
+        }
         return
       case 'draw-offer':
         if (!this.model.get().result) this.update({ draw: 'received' })
@@ -441,7 +545,9 @@ export class OnlineSession {
       case 'draw-accept':
         if (this.state.draw !== 'sent') return
         this.model.agreeDraw()
+        this.clock.pause()
         this.update({ draw: 'none' })
+        if (isHost) this.sendSync()
         return
       case 'draw-decline':
         this.update({ draw: 'none' })

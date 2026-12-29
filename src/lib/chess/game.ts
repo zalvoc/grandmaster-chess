@@ -200,6 +200,8 @@ export function resultScore(result: GameResult): '1-0' | '0-1' | '½-½' {
 
 export function describeResult(result: GameResult): string {
   if (!result.winner) return `Draw by ${result.reason}`
+  if (result.reason === 'timeout')
+    return `${result.winner === 'w' ? 'White' : 'Black'} won on time (Timeout)`
   return `${result.winner === 'w' ? 'White' : 'Black'} won by ${result.reason}`
 }
 

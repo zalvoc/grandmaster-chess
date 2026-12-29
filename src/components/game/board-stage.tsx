@@ -12,6 +12,8 @@ import {
   materialSummary,
 } from '@/lib/chess/game'
 import type { Color, GameResult, Ply, Square } from '@/lib/chess/types'
+import { formatClock } from '@/lib/chess/clock'
+import type { ClockSnapshot } from '@/lib/chess/clock'
 import { playMoveSound } from '@/lib/sounds'
 
 export type PlayerInfo = { name: string; note?: string }
@@ -26,6 +28,11 @@ export function BoardStage({
   result,
   orientation,
   players,
+  clock,
+  userColor = null,
+  liveTurn,
+  allowAddTime = false,
+  onAddTime,
   arrows,
   moves,
   onMove,
@@ -39,6 +46,11 @@ export function BoardStage({
   result: GameResult | null
   orientation: Color
   players: Record<Color, PlayerInfo>
+  clock?: ClockSnapshot
+  userColor?: Color | null
+  liveTurn?: Color
+  allowAddTime?: boolean
+  onAddTime?: (color: Color) => void
   arrows?: BoardArrow[]
   moves?: Map<Square, LegalMove[]>
   onMove?: (uci: string) => void
@@ -62,6 +74,11 @@ export function BoardStage({
     if (steppedForward && plies[view - 1]) playMoveSound(plies[view - 1])
   }, [view, plies])
 
+  const opponentColor: Color =
+    userColor !== null
+      ? userColor === 'w' ? 'b' : 'w'
+      : (liveTurn ?? turn) === 'w' ? 'b' : 'w'
+
   const strip = (color: Color) => (
     <PlayerStrip
       {...players[color]}
@@ -69,6 +86,16 @@ export function BoardStage({
       taken={material.taken[color]}
       lead={color === 'w' ? material.lead : -material.lead}
       active={!finished && turn === color}
+      clock={clock ? formatClock(color === 'w' ? clock.whiteMs : clock.blackMs) : undefined}
+      clockRunning={clock?.active === color && !finished}
+      showAddTime={Boolean(
+        clock &&
+          clock.timeControl !== 'unlimited' &&
+          allowAddTime &&
+          !result &&
+          color === opponentColor
+      )}
+      onAddTime={() => onAddTime?.(color)}
     />
   )
 

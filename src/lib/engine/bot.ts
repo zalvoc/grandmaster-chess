@@ -108,3 +108,20 @@ export async function chooseBotMove(
     throw error
   }
 }
+
+
+/** Stockfish accepts a draw when its side is not meaningfully better than equal. */
+export async function shouldBotAcceptDraw(
+  fen: string,
+  botColor: 'w' | 'b',
+): Promise<boolean> {
+  const bot = await loadBotEngine()
+  const evaluation = await bot.search(fen, {
+    depth: 12,
+    movetime: 850,
+    skill: 20,
+  })
+  const scoreForBot = botColor === 'w' ? evaluation.score : -evaluation.score
+  // 30 centipawns allows a genuinely balanced position, but not a clear advantage.
+  return scoreForBot <= 30
+}

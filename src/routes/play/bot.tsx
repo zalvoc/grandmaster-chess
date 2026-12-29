@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { BoardSkeleton } from '@/components/game/board-skeleton'
 import { ConfirmButton } from '@/components/game/confirm-button'
 import { GameScreen } from '@/components/game/game-screen'
 import { Button } from '@/components/ui/button'
 import { botDraft, newBotDraft } from '@/lib/drafts'
-import { BOT_LEVELS, chooseBotMove } from '@/lib/engine/bot'
+import { BOT_LEVELS, chooseBotMove, shouldBotAcceptDraw } from '@/lib/engine/bot'
+import { GameClock, parseTimeControl } from '@/lib/chess/clock'
 import { GameModel, useGame } from '@/lib/game-model'
 import { getSettings, useSettings } from '@/lib/settings'
 
 export const Route = createFileRoute('/play/bot')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    time: parseTimeControl(search.time),
+  }),
   ssr: false,
   head: () => ({
     meta: [{ title: 'Play Stockfish · Grandmaster Analyzer' }],
@@ -21,15 +26,19 @@ export const Route = createFileRoute('/play/bot')({
 
 /** Replies quicker than this feel like a glitch rather than an opponent. */
 const MIN_THINKING_TIME = 550
-
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function BotGame() {
+  const { time } = Route.useSearch()
   const [draft, setDraft] = useState(
-    () => botDraft.get() ?? newBotDraft(getSettings().botLevel, 'w'),
+    () => botDraft.get() ?? newBotDraft(getSettings().botLevel, 'w', time),
   )
   const [model] = useState(() => new GameModel(draft.moves, draft.id))
+  const [clock] = useState(
+    () => new GameClock(draft.timeControl, model.get().turn),
+  )
   const [failure, setFailure] = useState<string | null>(null)
+  const [offeringDraw, setOfferingDraw] = useState(false)
   const game = useGame(model)
   const { name } = useSettings()
 
@@ -62,6 +71,26 @@ function BotGame() {
     }
   }, [botToMove, failed, game.fen, level, model])
 
+  const offerDraw = async () => {
+    if (offeringDraw || botToMove || game.result) return
+    setOfferingDraw(true)
+    try {
+      const accepted = await shouldBotAcceptDraw(game.fen, botColor)
+      if (model.get().result) return
+      if (accepted) {
+        model.agreeDraw()
+        toast.success('Stockfish accepts the draw.')
+      } else {
+        toast('Stockfish declines the draw offer.')
+      }
+    } catch (error) {
+      console.error('Stockfish could not evaluate the draw offer', error)
+      toast.error('Stockfish could not evaluate the position. Try again.')
+    } finally {
+      setOfferingDraw(false)
+    }
+  }
+
   const bot = { name: 'Stockfish', note: BOT_LEVELS[level].name }
   const user = { name: name || 'You' }
   const hasMoved = game.plies.some((p) => p.color === userColor)
@@ -77,6 +106,8 @@ function BotGame() {
       }}
       userColor={userColor}
       canMove={!botToMove}
+      clock={clock}
+      onTimeout={(color) => model.timeout(color)}
       onMove={(uci) => model.play(uci)}
       notice={
         failed && (
@@ -106,6 +137,14 @@ function BotGame() {
           >
             <Undo2 /> Take back
           </Button>
+          <Button
+            variant="secondary"
+            className="h-10 flex-1"
+            disabled={botToMove || offeringDraw}
+            onClick={() => void offerDraw()}
+          >
+            {offeringDraw ? 'Evaluating…' : 'Offer draw'}
+          </Button>
           <ConfirmButton
             variant="secondary"
             className="h-10 flex-1"
@@ -123,6 +162,7 @@ function BotGame() {
             className="h-11"
             onClick={() => {
               model.reset()
+              clock.reset('w')
               setDraft({ ...draft, userColor: botColor })
             }}
           >

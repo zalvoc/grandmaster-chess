@@ -258,3 +258,40 @@
     animation: none;
   }
 }
+
+/* Board and piece appearance presets. The SVG assets stay crisp at every size. */
+.chess-board[data-board-theme='classic'] {
+  --square-light: #eeeed2;
+  --square-dark: #769656;
+  --square-moved: #f6f669;
+}
+
+.chess-board[data-board-theme='wood'] {
+  --square-light: #ead4ae;
+  --square-dark: #986b45;
+  --square-moved: #e7bd60;
+}
+
+.chess-board[data-board-theme='ice'] {
+  --square-light: #e5f3ff;
+  --square-dark: #6d9fc7;
+  --square-moved: #9de8ff;
+}
+
+.chess-board[data-board-theme='neon'] {
+  --square-light: #243247;
+  --square-dark: #101923;
+  --square-moved: #ff37c8;
+}
+
+.chess-board[data-board-theme='neon'] .piece {
+  filter: drop-shadow(0 0 2px #61f5ff) drop-shadow(0 0 5px #61f5ff55);
+}
+
+.chess-board[data-piece-style='flat'] .piece {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 25%));
+}
+
+.chess-board[data-piece-style='outline'] .piece {
+  filter: drop-shadow(0 0 2px #61f5ff) drop-shadow(0 0 5px #ff4fe155);
+}
