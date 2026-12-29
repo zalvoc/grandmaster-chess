@@ -20,6 +20,7 @@ Requirements: Node.js 24 (see `.nvmrc`) and pnpm 12.31.0.
 
 ```bash
 corepack enable
+corepack prepare pnpm@12.31.0 --activate
 pnpm install --frozen-lockfile
 pnpm dev
 ```
