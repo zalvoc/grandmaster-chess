@@ -1,6 +1,5 @@
 import type { MoveClass } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
-import { t } from '@/lib/i18n'
 
 export const MOVE_CLASSES: Record<
   MoveClass,
@@ -24,8 +23,7 @@ export function MoveClassIcon({
   kind: MoveClass
   className?: string
 }) {
-  const { symbol, color } = MOVE_CLASSES[kind]
-  const name = t(kind)
+  const { symbol, color, name } = MOVE_CLASSES[kind]
   return (
     <svg
       viewBox="0 0 24 24"

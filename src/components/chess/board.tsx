@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import type { BoardPiece, LegalMove } from '@/lib/chess/game'
 import type { Color, MoveClass, PieceSymbol, Square } from '@/lib/chess/types'
 import { cn } from '@/lib/utils'
-import { useSettings } from '@/lib/settings'
 import { MoveClassIcon } from './move-class'
 
 const FILES = 'abcdefgh'
@@ -19,11 +18,8 @@ const PIECE_NAMES: Record<PieceSymbol, string> = {
   k: 'king',
 }
 
-export const pieceImage = (
-  color: Color,
-  type: PieceSymbol,
-  style: 'classic' | 'wood' | 'flat' | 'outline' | 'alpha' = 'classic',
-) => `/pieces/${style}/${color}${type.toUpperCase()}.svg`
+export const pieceImage = (color: Color, type: PieceSymbol) =>
+  `/pieces/${color}${type.toUpperCase()}.svg`
 
 export type BoardArrow = {
   from: Square
@@ -79,7 +75,6 @@ export function Board({
   onMove,
   label,
 }: BoardProps) {
-  const { boardTheme, pieceStyle, pieceAnimation, highlightLastMove, legalMoveStyle, coordinates } = useSettings()
   const boardRef = useRef<HTMLDivElement>(null)
   const pressStart = useRef({ x: 0, y: 0, wasSelected: false })
   const [selection, setSelection] = useState<{
@@ -243,9 +238,6 @@ export function Board({
       onKeyDown={onKeyDown}
       onFocus={() => setKeyboard(true)}
       onBlur={() => setKeyboard(false)}
-      data-board-theme={boardTheme}
-      data-piece-animation={pieceAnimation}
-      data-coordinates={coordinates}
       className={cn(
         'relative size-(--board) rounded-md shadow-[0_1.5rem_3rem_-1.25rem_rgb(0_0_0/0.65)] outline-none select-none',
         interactive && 'touch-none',
@@ -257,7 +249,7 @@ export function Board({
             const square = toSquare({ col, row }, orientation)
             const light = (col + row) % 2 === 0
             const target = targets.find((t) => t.to === square)
-            const moved = highlightLastMove && (lastMove?.from === square || lastMove?.to === square)
+            const moved = lastMove?.from === square || lastMove?.to === square
             return (
               <div
                 key={square}
@@ -280,22 +272,22 @@ export function Board({
                 {check === square && (
                   <span className="absolute inset-0 bg-[radial-gradient(circle,var(--blunder)_20%,transparent_78%)]" />
                 )}
-                {coordinates !== 'hidden' && col === 0 && (
+                {col === 0 && (
                   <span
                     aria-hidden
                     className={cn(
-                      'coordinate-rank absolute top-0.5 left-1 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
+                      'absolute top-0.5 left-1 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
                       light ? 'text-square-dark' : 'text-square-light',
                     )}
                   >
                     {square[1]}
                   </span>
                 )}
-                {coordinates !== 'hidden' && row === 7 && (
+                {row === 7 && (
                   <span
                     aria-hidden
                     className={cn(
-                      'coordinate-file absolute right-1 bottom-0.5 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
+                      'absolute right-1 bottom-0.5 text-[max(0.5rem,calc(var(--board)*0.019))] leading-tight font-bold',
                       light ? 'text-square-dark' : 'text-square-light',
                     )}
                   >
@@ -304,9 +296,9 @@ export function Board({
                 )}
                 {target &&
                   (target.capture ? (
-                    <span className={cn("absolute inset-[4%] rounded-full border-[calc(var(--board)*0.011)] border-[#122024]/35", legalMoveStyle === "dots" && "border-dashed")} />
+                    <span className="absolute inset-[4%] rounded-full border-[calc(var(--board)*0.011)] border-[#122024]/35" />
                   ) : (
-                    <span className={cn("absolute inset-[34%] rounded-full bg-[#122024]/35", legalMoveStyle === "rings" && "border-2 border-[#122024]/60 bg-transparent")} />
+                    <span className="absolute inset-[34%] rounded-full bg-[#122024]/35" />
                   ))}
                 {keyboard && interactive && cursor === square && (
                   <span className="absolute inset-0 border-[3px] border-[#122024] outline-2 -outline-offset-4 outline-white" />
@@ -322,7 +314,7 @@ export function Board({
         return (
           <img
             key={piece.id}
-            src={pieceImage(piece.color, piece.type, pieceStyle)}
+            src={pieceImage(piece.color, piece.type)}
             alt=""
             draggable={false}
             className={cn(
@@ -461,7 +453,6 @@ function PromotionPicker({
   onPick: (type: PieceSymbol) => void
   onCancel: () => void
 }) {
-  const { pieceStyle } = useSettings()
   const fromTop = position.row === 0
   return (
     <div
@@ -493,7 +484,7 @@ function PromotionPicker({
             }}
             className="aspect-square w-full p-[6%] outline-none hover:bg-(--square-moved)/60 focus-visible:bg-(--square-moved)/60"
           >
-            <img src={pieceImage(color, type, pieceStyle)} alt="" className="size-full" />
+            <img src={pieceImage(color, type)} alt="" className="size-full" />
           </button>
         ))}
       </div>

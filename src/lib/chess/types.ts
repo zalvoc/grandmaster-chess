@@ -44,7 +44,6 @@ export type EndReason =
   | 'the fifty-move rule'
   | 'resignation'
   | 'agreement'
-  | 'timeout'
 
 export type GameResult = {
   /** null means a draw. */

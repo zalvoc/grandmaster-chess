@@ -23,7 +23,6 @@ const recordSchema = z.object({
       'the fifty-move rule',
       'resignation',
       'agreement',
-      'timeout',
     ]),
   }),
   moves: z.array(z.string()),

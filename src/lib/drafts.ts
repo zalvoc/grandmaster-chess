@@ -1,14 +1,11 @@
 import { z } from 'zod'
 import { newId } from './game-model'
 import { persistentStore } from './store'
-import { timeControlSchema } from './time-control'
-import type { TimeControl } from './time-control'
 
 /** Unfinished games on this device, so a refresh or a visit home doesn't lose them. */
 const draftSchema = z.object({
   id: z.string(),
   moves: z.array(z.string()),
-  timeControl: timeControlSchema.default('unlimited'),
 })
 
 const botDraftSchema = draftSchema.extend({
@@ -31,12 +28,9 @@ export const botDraft = persistentStore<BotDraft | null>(
   (raw) => botDraftSchema.nullable().parse(raw),
 )
 
-export const newLocalDraft = (
-  timeControl: TimeControl = 'unlimited',
-): LocalDraft => ({ id: newId(), moves: [], timeControl })
+export const newLocalDraft = (): LocalDraft => ({ id: newId(), moves: [] })
 
 export const newBotDraft = (
   level: number,
   userColor: 'w' | 'b',
-  timeControl: TimeControl = 'unlimited',
-): BotDraft => ({ id: newId(), moves: [], level, userColor, timeControl })
+): BotDraft => ({ id: newId(), moves: [], level, userColor })

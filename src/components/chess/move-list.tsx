@@ -1,4 +1,3 @@
-import { t } from '@/lib/i18n'
 import { useEffect, useRef } from 'react'
 import type { MoveVerdict } from '@/lib/chess/classify'
 import type { Ply } from '@/lib/chess/types'

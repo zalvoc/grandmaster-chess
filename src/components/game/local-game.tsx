@@ -7,29 +7,25 @@ import { Button } from '@/components/ui/button'
 import { localDraft, newLocalDraft } from '@/lib/drafts'
 import { GameModel, useGame } from '@/lib/game-model'
 import { updateSettings, useSettings } from '@/lib/settings'
-import { useGameClock } from '@/lib/use-game-clock'
 
 const PLAYERS = { w: { name: 'White' }, b: { name: 'Black' } }
 
 /** A local two-player game, shared by the home page and the dedicated route. */
 export function LocalGame() {
-  const [draft] = useState(() => localDraft.get() ?? newLocalDraft())
-  const [model] = useState(() => new GameModel(draft.moves, draft.id))
+  const [model] = useState(() => {
+    const draft = localDraft.get() ?? newLocalDraft()
+    return new GameModel(draft.moves, draft.id)
+  })
   const game = useGame(model)
   const { autoFlip } = useSettings()
-  const clock = useGameClock(game, model, draft.timeControl)
 
   useEffect(() => {
     localDraft.set(
       game.result
         ? null
-        : {
-            id: game.id,
-            moves: game.plies.map((p) => p.uci),
-            timeControl: draft.timeControl,
-          },
+        : { id: game.id, moves: game.plies.map((p) => p.uci) },
     )
-  }, [game, draft.timeControl])
+  }, [game])
 
   return (
     <GameScreen
@@ -40,9 +36,6 @@ export function LocalGame() {
       userColor={null}
       canMove
       autoFlip={autoFlip}
-      clock={clock.clock}
-      addTimeColor={game.turn === 'w' ? 'b' : 'w'}
-      onAddTime={clock.addTime}
       onMove={(uci) => model.play(uci)}
       actions={
         <>
@@ -85,10 +78,7 @@ export function LocalGame() {
           <Button
             variant="secondary"
             className="h-11"
-            onClick={() => {
-              model.reset()
-              clock.reset()
-            }}
+            onClick={() => model.reset()}
           >
             New game
           </Button>

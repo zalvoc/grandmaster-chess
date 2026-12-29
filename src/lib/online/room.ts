@@ -1,8 +1,6 @@
 import { z } from 'zod'
 import type { Color } from '@/lib/chess/types'
 import { newId } from '@/lib/game-model'
-import { clockSnapshotSchema, initialClock, timeControlSchema } from '@/lib/time-control'
-import type { TimeControl } from '@/lib/time-control'
 
 /** No 0/O or 1/I/L, so a code survives being read aloud. */
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'
@@ -40,7 +38,7 @@ export const hostPeerId = (code: string) => `gmanalyzer-${code}`
 /** Endings the board can't show, so they have to be stored and sent explicitly. */
 export const agreedResultSchema = z.object({
   winner: z.enum(['w', 'b']).nullable(),
-  reason: z.enum(['resignation', 'agreement', 'timeout']),
+  reason: z.enum(['resignation', 'agreement']),
 })
 
 export type AgreedResult = z.infer<typeof agreedResultSchema>
@@ -52,8 +50,6 @@ const seatSchema = z.object({
   gameId: z.string(),
   moves: z.array(z.string()),
   result: agreedResultSchema.nullable(),
-  timeControl: timeControlSchema.default('unlimited'),
-  clock: clockSnapshotSchema.optional(),
 })
 
 /** Who this tab is in a room. Kept per tab, so a refresh returns to the same seat. */
@@ -78,11 +74,7 @@ export function saveSeat(code: string, seat: Seat) {
   }
 }
 
-export function createSeat(
-  role: Seat['role'],
-  hostColor: Color,
-  timeControl: TimeControl = 'unlimited',
-): Seat {
+export function createSeat(role: Seat['role'], hostColor: Color): Seat {
   return {
     role,
     hostColor,
@@ -90,7 +82,5 @@ export function createSeat(
     gameId: newId(),
     moves: [],
     result: null,
-    timeControl,
-    clock: initialClock(timeControl, null),
   }
 }
