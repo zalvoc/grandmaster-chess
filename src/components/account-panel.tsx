@@ -2,54 +2,15 @@ import { useEffect, useState } from 'react'
 import { Cloud, LogIn, LogOut, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useCloudAccount, readCloudProfile, writeCloudProfile } from '@/lib/cloud-account'
-import { updatePlayerProfile, usePlayerProfile, type PlayerProfile } from '@/lib/player-profile'
-import { replaceAchievementState, useAchievements } from '@/lib/achievements'
+import type { CloudAccountController } from '@/lib/cloud-account'
 
-export function AccountPanel({ language }: { language: 'ru' | 'en' }) {
+export function AccountPanel({ language, account }: { language: 'ru' | 'en'; account: CloudAccountController }) {
   const ru = language === 'ru'
-  const account = useCloudAccount()
-  const profile = usePlayerProfile()
-  const achievements = useAchievements()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [readyForSync, setReadyForSync] = useState(false)
 
-  useEffect(() => {
-    if (!account.user || !account.accessToken) { setReadyForSync(false); return }
-    let active = true
-    setReadyForSync(false)
-    const sync = async () => {
-      try {
-        const remote = await readCloudProfile(account.user!.id, account.accessToken!)
-        if (remote && active) {
-          updatePlayerProfile(remote.profile as Partial<PlayerProfile>)
-          replaceAchievementState(remote.achievements)
-        } else if (active) {
-          await writeCloudProfile(account.user!.id, account.accessToken!, profile.nickname, { profile, achievements })
-        }
-        if (active) setReadyForSync(true)
-      } catch (error) {
-        if (active) setReadyForSync(true)
-        if (active) setMessage(error instanceof Error ? error.message : 'Cloud sync failed')
-      }
-    }
-    void sync()
-    return () => { active = false }
-    // Restore once after the authenticated session becomes available.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account.user?.id, account.accessToken])
-
-  useEffect(() => {
-    if (!account.user || !account.accessToken || !readyForSync) return
-    const timeout = window.setTimeout(() => {
-      void writeCloudProfile(account.user!.id, account.accessToken!, profile.nickname, { profile, achievements })
-        .catch((error: unknown) => setMessage(error instanceof Error ? error.message : 'Cloud sync failed'))
-    }, 700)
-    return () => window.clearTimeout(timeout)
-  }, [account.user, account.accessToken, profile, achievements, readyForSync])
 
   const submit = async (mode: 'login' | 'register') => {
     setBusy(true)
